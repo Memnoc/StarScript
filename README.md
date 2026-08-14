@@ -1,38 +1,104 @@
 # StarScript
 
+> A bytecode virtual machine written in C, built while working through
+> [Crafting Interpreters](https://craftinginterpreters.com/) — and the seed of a language of my own.
+
 ![GitHub issues](https://img.shields.io/github/issues/Memnoc/StarScript)
 ![GitHub forks](https://img.shields.io/github/forks/Memnoc/StarScript)
 ![GitHub stars](https://img.shields.io/github/stars/Memnoc/StarScript)
 ![GitHub license](https://img.shields.io/github/license/Memnoc/StarScript)
 ![GitHub last commit](https://img.shields.io/github/last-commit/Memnoc/StarScript)
 
-Starting this little project to explore the world of programming languages from the point of view of their inner working.
+## About
 
-I will start following the book Crafting Interpreters by Robert Nystrom, and then expand from there. The first iteration will be just like clox and then I am gonna try to add some more stuff as inspiration comes along.
+StarScript is my exploration of how programming languages work from the inside: bytecode,
+virtual machines, memory management, and everything else that usually hides behind the compiler.
 
-When I feel more confident in the topic and in C, I can re-implement everything but this time giving my own spin.
+The plan, in three acts:
 
-The language of choice is C, which I really like in mostly unexpected ways.
+1. **Follow the book** — implement clox from Robert Nystrom's *Crafting Interpreters*.
+2. **Expand** — add features and ideas of my own as inspiration strikes.
+3. **Reinvent** — once I'm confident in the topic (and in C), re-implement the whole thing with my own spin.
 
-## Build commands
+The language of choice is C, which I've come to really like in mostly unexpected ways.
 
-Assuming you have CMake installed:
+## What works today
 
-- `cmake ..` -> generate the build system
-- `cmake --build` -> build the project
-- `./starscript` -> run the binary
+The stack-based VM core is up and running:
 
-## Licenses
+- **Bytecode chunks** — dynamic arrays of instructions with a constant pool and line information
+- **Instructions** — `OP_CONSTANT`, `OP_NEGATE`, `OP_RETURN`
+- **Disassembler** — human-readable dumps of any chunk
+- **Execution tracing** — the VM prints each instruction and the stack as it runs (toggled via `DEBUG_TRACE_EXECUTION` in `common.h`)
 
-This implementation of clox, like the code it was based on, is available under the MIT license, copyright Matteo Stara; see [LICENSE.txt](https://github.com/Memnoc/StarScript/blob/main/LICENSE).
+Running the current test chunk looks like this:
 
-The original code of clox upon which this is based is available under the MIT license, copyright Robert Nystrom; see [LICENSE.lox.txt](https://github.com/Memnoc/StarScript/blob/main/LICENSE.clox.txt).
+```text
+== test chunk ==
+0000  123 OP_CONSTANT         0 '1.2'
+0002   | OP_NEGATE
+0003   | OP_RETURN
 
-## See Also
+0000  123 OP_CONSTANT         0 '1.2'
+      [ 1.2 ]
+0002   | OP_NEGATE
+      [ -1.2 ]
+0003   | OP_RETURN
+-1.2
+```
 
-- Blog post: https://tung.github.io/posts/my-workflow-for-following-crafting-interpreters/
-- Crafting Interpreters by Robert Nystrom: https://craftinginterpreters.com/
-- Big list of Lox implementations: https://github.com/munificent/craftinginterpreters/wiki/Lox-Implementations
-- Linenoise, used by the REPL for line editing: https://github.com/antirez/linenoise
-- utest.h, Neil Henning's single header unit testing framework for C: https://www.duskborn.com/utest_h/
-- ubench.h, Neil Henning's single header benchmark framework for C: https://github.com/sheredom/ubench.h
+## Building
+
+You'll need [CMake](https://cmake.org/) (3.10+) and a C99 compiler.
+
+```sh
+cmake -B build          # generate the build system
+cmake --build build     # compile
+./build/bin/starscript  # run
+```
+
+## Project layout
+
+```text
+src/
+├── main.c      Entry point — builds a test chunk and hands it to the VM
+├── chunk.c/h   Bytecode chunks: opcodes, instruction arrays, constant pool
+├── value.c/h   The Value type and dynamic value arrays
+├── vm.c/h      The virtual machine: stack, instruction pointer, run loop
+├── debug.c/h   Chunk and instruction disassembler
+├── memory.c/h  Allocation helpers behind all the dynamic arrays
+└── common.h    Shared includes and debug flags
+```
+
+For a more detailed walkthrough of each file, see [dev_notes.md](dev_notes.md).
+
+## Roadmap
+
+Roughly following the book, then wandering off:
+
+- [x] Bytecode chunks and a disassembler
+- [x] A stack-based virtual machine
+- [ ] Arithmetic instructions
+- [ ] Scanner and compiler (from source code to bytecode)
+- [ ] A REPL
+- [ ] Strings, globals, locals
+- [ ] Control flow, functions, closures
+- [ ] Garbage collection
+- [ ] Classes and instances
+- [ ] StarScript's own ideas ✨
+
+## Resources
+
+- [Crafting Interpreters](https://craftinginterpreters.com/) by Robert Nystrom — the book this all started from
+- [My workflow for following Crafting Interpreters](https://tung.github.io/posts/my-workflow-for-following-crafting-interpreters/) — a great companion blog post
+- [Big list of Lox implementations](https://github.com/munificent/craftinginterpreters/wiki/Lox-Implementations)
+- [linenoise](https://github.com/antirez/linenoise) — line editing library I plan to use for the REPL
+- [utest.h](https://www.duskborn.com/utest_h/) and [ubench.h](https://github.com/sheredom/ubench.h) — single-header testing and benchmarking frameworks for C
+
+## License
+
+This implementation of clox, like the code it is based on, is available under the MIT license,
+copyright Matteo Stara — see [LICENSE](LICENSE).
+
+The original clox code is also MIT licensed, copyright Robert Nystrom —
+see [LICENSE.clox.txt](LICENSE.clox.txt).
