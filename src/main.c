@@ -9,8 +9,9 @@ int main(int argc, char *argv[]) {
   initChunk(&chunk);
 
   // hand-compile instructions in test chunk
-  int constant = addConstant(&chunk, 1.2);
-  writeChunk(&chunk, OP_CONSTANT, 123); // adding constant value to the pool
+  int constant = addConstant(&chunk, 1.2); // adding constant value to the pool
+
+  writeChunk(&chunk, OP_CONSTANT, 123);
   writeChunk(&chunk, constant, 123);
   writeChunk(&chunk, OP_NEGATE, 123);
 
