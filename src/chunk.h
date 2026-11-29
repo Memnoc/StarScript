@@ -7,7 +7,7 @@
 typedef enum {
   OP_CONSTANT, // know which constant to load
   OP_NEGATE,
-  OP_RETURN,
+  OP_RETURN, // return from the current function
 } OpCode;
 
 typedef struct {

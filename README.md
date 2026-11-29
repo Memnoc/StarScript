@@ -57,6 +57,15 @@ cmake --build build     # compile
 ./build/bin/starscript  # run
 ```
 
+With CMake 3.25+, presets configure and build in one command:
+
+```sh
+cmake --workflow --preset debug     # ASan + UBSan, in build/debug
+./build/debug/bin/starscript
+
+cmake --workflow --preset release   # optimized, in build/release
+```
+
 ## Project layout
 
 ```text
