@@ -39,6 +39,21 @@ Everything funnels into a single function, `reallocate()` in
 exits on out-of-memory). Centralizing every allocation in one place is deliberate —
 it's the hook where the garbage collector will later track how much memory is in use.
 
+`GROW_ARRAY` is a macro, not a function, because it takes a *type*: only the
+preprocessor can paste it into `sizeof(type)` and the `(type *)` cast.
+
+**Growth in `writeChunk()`:**
+
+1. `capacity < count + 1` — is the array full?
+2. If so: save `oldCapacity` (the next line overwrites `capacity`, but
+   `GROW_ARRAY` still needs the old size), compute the new size with
+   `GROW_CAPACITY`, resize `code` and `lines` with `GROW_ARRAY`.
+3. Always: store the byte at `code[count]`, its line at `lines[count]`, `count++`.
+
+Nothing tracks free slots explicitly — `capacity - count` is the free space, and
+the `if` re-checks it on every call. After growing 8 → 16, the next 7 calls find
+the condition false and go straight to step 3.
+
 ## Bytecode chunks
 
 [chunk.c](src/chunk.c) keeps three arrays in lockstep, all indexed by instruction offset:
