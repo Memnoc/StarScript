@@ -18,7 +18,7 @@ typedef struct {
   ValueArray constants;
 } Chunk;
 
-void initChunk(Chunk *chunk);
+void initChunk(Chunk *chunk); // a constructor of sort
 void freeChunk(Chunk *chunk);
 void writeChunk(Chunk *chunk, uint8_t byte, int line);
 int addConstant(Chunk *chunk, Value value);

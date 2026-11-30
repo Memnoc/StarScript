@@ -5,6 +5,7 @@
 #include "memory.h"
 #include "value.h"
 
+// We intialize the dynamic array empty
 void initChunk(Chunk *chunk) {
   chunk->count = 0;
   chunk->capacity = 0;
@@ -20,6 +21,8 @@ void freeChunk(Chunk *chunk) {
   initChunk(chunk);
 }
 
+// We need a new function to append a byte
+// at the end of the chunk so we can grow the array
 void writeChunk(Chunk *chunk, uint8_t byte, int line) {
   if (chunk->capacity < chunk->count + 1) {
     int oldCapacity = chunk->capacity;
