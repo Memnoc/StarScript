@@ -20,6 +20,11 @@
 
 /**
  * Calculate a new capacity based on current capacity
+ * Pretties up a function call to reallocate() that does
+ * the heavy lifting, also will be used for all of
+ * the dynamic memory management.
+ * // INFO: we route all through a single function
+ * because it serves the garbage collector well
  **/
 #define GROW_ARRAY(type, pointer, oldCount, newCount)                          \
   (type *)reallocate(pointer, sizeof(type) * (oldCount),                       \
