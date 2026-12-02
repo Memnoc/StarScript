@@ -49,30 +49,49 @@ Running the current test chunk looks like this:
 
 ## Building
 
-You'll need [CMake](https://cmake.org/) (3.10+) and a C99 compiler.
+You'll need [CMake](https://cmake.org/) 3.25+ and a C99 compiler.
+
+Each build type lives in its own folder. Always run the binary that matches
+the preset you built.
+
+| Preset | Use it for | Binary |
+| --- | --- | --- |
+| `debug` | Everyday development (AddressSanitizer + UndefinedBehaviorSanitizer) | `./build/debug/bin/starscript` |
+| `release` | Measuring speed (optimized, no sanitizers) | `./build/release/bin/starscript` |
+
+### Debug (use this day to day)
+
+First time, or after adding or removing a `.c` file:
 
 ```sh
-cmake -B build          # generate the build system
-cmake --build build     # compile
-./build/bin/starscript  # run
+cmake --workflow --preset debug && ./build/debug/bin/starscript
 ```
 
-With CMake 3.25+, presets configure and build in one command:
-
-```sh
-cmake --workflow --preset debug && ./build/debug/bin/starscript       # ASan + UBSan
-cmake --workflow --preset release && ./build/release/bin/starscript   # optimized
-```
-
-`--workflow` configures and builds; it does not run. Each preset has its own
-folder, so run the binary that matches the preset.
-
-Day to day, use the debug build. After the first workflow run, rebuilding is enough
-(re-run the workflow when you add or remove a `.c` file):
+Every other change:
 
 ```sh
 cmake --build --preset debug && ./build/debug/bin/starscript
 ```
+
+### Release
+
+```sh
+cmake --workflow --preset release && ./build/release/bin/starscript
+```
+
+### What each command does
+
+- `cmake --workflow --preset X` configures and builds. It does not run anything.
+- `cmake --build --preset X` only rebuilds. Use it after the first workflow run.
+- `./build/X/bin/starscript` runs the program.
+
+### Without presets (CMake 3.10 to 3.24)
+
+```sh
+cmake -B build && cmake --build build && ./build/bin/starscript
+```
+
+This build has no sanitizers and no optimization.
 
 ## Project layout
 
