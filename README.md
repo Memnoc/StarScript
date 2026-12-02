@@ -60,10 +60,18 @@ cmake --build build     # compile
 With CMake 3.25+, presets configure and build in one command:
 
 ```sh
-cmake --workflow --preset debug     # ASan + UBSan, in build/debug
-./build/debug/bin/starscript
+cmake --workflow --preset debug && ./build/debug/bin/starscript       # ASan + UBSan
+cmake --workflow --preset release && ./build/release/bin/starscript   # optimized
+```
 
-cmake --workflow --preset release   # optimized, in build/release
+`--workflow` configures and builds; it does not run. Each preset has its own
+folder, so run the binary that matches the preset.
+
+Day to day, use the debug build. After the first workflow run, rebuilding is enough
+(re-run the workflow when you add or remove a `.c` file):
+
+```sh
+cmake --build --preset debug && ./build/debug/bin/starscript
 ```
 
 ## Project layout
