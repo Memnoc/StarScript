@@ -5,6 +5,15 @@
 #include "debug.h"
 #include "value.h"
 
+/*
+ * The header here is to tell which chunk you
+ * are looking at, it's handy.
+ *
+ * The odd part, the loop, is obtained by exploiting
+ * the fact that disassembleInstruction returns the offsets
+ * of the instruction it parses, making then need of
+ * offset++ superfluous (rather, incorrect)
+ */
 void disassembleChunk(Chunk *chunk, const char *name) {
   printf("== %s ==\n", name);
   for (int offset = 0; offset < chunk->count;) {
@@ -19,7 +28,7 @@ void disassembleChunk(Chunk *chunk, const char *name) {
  * compile time)
  * we display the value itself
  *
- * */
+ */
 static int constantInstruction(const char *name, Chunk *chunk, int offset) {
   uint8_t constant = chunk->code[offset + 1];
   printf("%-16s %4d '", name, constant);

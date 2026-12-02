@@ -8,7 +8,9 @@ int main(int argc, char *argv[]) {
   Chunk chunk;
   initChunk(&chunk);
 
-  // hand-compile instructions in test chunk
+  /**
+   * Hand-compile instructions in test chunk
+   **/
   int constant = addConstant(&chunk, 1.2); // adding constant value to the pool
 
   writeChunk(&chunk, OP_CONSTANT, 123);
@@ -17,9 +19,12 @@ int main(int argc, char *argv[]) {
 
   writeChunk(&chunk, OP_RETURN, 123);
 
+  /**
+   * Disassembler for debuggins purposes
+   **/
   disassembleChunk(&chunk, "test chunk");
   interpret(&chunk); // VM entry point
-  freeVM();          // freeing up
+  freeVM();
   freeChunk(&chunk);
 
   return 0;
