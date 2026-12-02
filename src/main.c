@@ -20,7 +20,7 @@ int main(int argc, char *argv[]) {
   writeChunk(&chunk, OP_RETURN, 123);
 
   /**
-   * Disassembler for debuggins purposes
+   * Disassembler for debugging purposes
    **/
   disassembleChunk(&chunk, "test chunk");
   interpret(&chunk); // VM entry point

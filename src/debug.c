@@ -11,7 +11,7 @@
  *
  * The odd part, the loop, is obtained by exploiting
  * the fact that disassembleInstruction returns the offsets
- * of the instruction it parses, making then need of
+ * of the instruction it parses, making the need for
  * offset++ superfluous (rather, incorrect)
  */
 void disassembleChunk(Chunk *chunk, const char *name) {
