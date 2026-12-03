@@ -56,3 +56,4 @@ Thumbs.db
 
 # Artifact generator syntax-check output
 notes/artifacts/series/out/*/all.js
+notes/artifacts/series/_t.js

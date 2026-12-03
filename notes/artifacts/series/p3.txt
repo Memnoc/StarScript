@@ -56,7 +56,7 @@ chunkL:{f:'src/debug.c',o:REPO,t:`void disassembleChunk(Chunk *chunk, const char
 ins:{f:'src/debug.c',o:REPO,t:`int disassembleInstruction(Chunk *chunk, int offset) {
   printf("%04d ", offset);
   if (offset > 0 && chunk->lines[offset] == chunk->lines[offset - 1]) {
-    printf("  | ");
+    printf("   | ");
   } else {
     printf("%4d ", chunk->lines[offset]);
   }
@@ -116,9 +116,9 @@ const build=src=>{
     out+=pad(o,4).replace(/ /g,'0')+' ';
     snap(`<code>offset = ${o}</code>. Call <code>disassembleInstruction(chunk, ${o})</code>. It prints the offset with <code>%04d</code>: <code>${pad(o,4).replace(/ /g,'0')}</code>.`,[['chunkL',['offset = disassembleInstruction']],['ins',['printf("%04d ", offset)']]],`disassembleChunk() → disassembleInstruction(chunk, ${o})`,'code');
     const same=o>0&&lines[o]===lines[o-1];
-    out+=same?'  | ':pad(lines[o],4)+' ';
-    snap(same?`<code>lines[${o}]</code> is ${lines[o]}, the same as <code>lines[${o-1}]</code>. Print <code>|</code> instead of repeating it. Your code prints <code>"  | "</code>, 4 characters, while a line number takes 5 (<code>"%4d "</code>), so <code>|</code> rows sit one column left. The book uses <code>"   | "</code>.`:`<code>lines[${o}]</code> is ${lines[o]}${o>0?`, different from <code>lines[${o-1}]</code> (${lines[o-1]})`:', and this is the first byte'}. Print it with <code>%4d</code>.`,
-      [['ins',same?['offset > 0 &&','printf("  | ")']:['offset > 0 &&','printf("%4d ", chunk->lines']]],'disassembleInstruction() → line column','code');
+    out+=same?'   | ':pad(lines[o],4)+' ';
+    snap(same?`<code>lines[${o}]</code> is ${lines[o]}, the same as <code>lines[${o-1}]</code>. Print <code>|</code> instead of repeating it. <code>"   | "</code> is 5 characters, the same width as <code>"%4d "</code>, so <code>|</code> sits under the last digit of the line number.`:`<code>lines[${o}]</code> is ${lines[o]}${o>0?`, different from <code>lines[${o-1}]</code> (${lines[o-1]})`:', and this is the first byte'}. Print it with <code>%4d</code>.`,
+      [['ins',same?['offset > 0 &&','printf("   | ")']:['offset > 0 &&','printf("%4d ", chunk->lines']]],'disassembleInstruction() → line column','code');
     const b=code[o];
     if(b===0&&o+1<code.length){
       const ix=code[o+1];opnd=o+1;pc=ix;

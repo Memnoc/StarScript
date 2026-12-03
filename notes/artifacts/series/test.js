@@ -1,12 +1,12 @@
 const fs=require('fs');
 const p=process.argv[2],inputs=JSON.parse(process.argv[3]);
-const html=fs.readFileSync(`out/${p}/index.html`,'utf8');
+const html=fs.readFileSync(`${__dirname}/out/${p}/index.html`,'utf8');
 let js=html.match(/<script>\n(\{[\s\S]*\})\n<\/script>/)[1];
 const els={};const mk=id=>els[id]||(els[id]={id,innerHTML:'',textContent:'',value:'',max:0,children:[{classList:{toggle(){}}},{classList:{toggle(){}}}],classList:{toggle(){},add(){},remove(){}},addEventListener(){} });
 global.document={getElementById:mk,addEventListener(){}};
 // expose internals
 js=js.replace(/^\{/,'').replace(/\}$/,'')+`;module.exports={build:s=>{F=build(s);return F},render:i=>{k=i;render()},SN,els:()=>0}`;
-fs.writeFileSync('/tmp/claude-1000/s/854948056738/scratchpad/series/_t.js',`const document=global.document;const setInterval=()=>0,clearInterval=()=>0;`+js);
+fs.writeFileSync(__dirname+'/_t.js',`const document=global.document;const setInterval=()=>0,clearInterval=()=>0;`+js);
 const M=require('./_t.js');
 let bad=0;
 for(const s of inputs){
