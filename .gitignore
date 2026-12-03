@@ -53,3 +53,6 @@ Thumbs.db
 # starscript
 * starscript
 /Makefile
+
+# Artifact generator syntax-check output
+notes/artifacts/series/out/*/all.js

@@ -1,0 +1,155 @@
+@@TITLE
+Disassembling a Chunk
+@@H1
+How the disassembler turns bytes back into text
+@@IDEA the chunk's raw bytes on one side and a terminal printing the listing on the other, with the offset cursor between them
+@@PICTURE a byte table with code and lines columns, the constant pool, and the printf output growing line by line
+@@LEDE
+<code>disassembleChunk</code> walks <code>chunk.code</code> one instruction at a time. Each instruction tells the loop how many bytes it used, so the next offset comes from the return value, not from <code>offset++</code>. Edit the hand-built chunk below, one instruction per line with <code>@line</code>, and step through. Opcode numbers follow your <code>chunk.h</code>: <code>OP_CONSTANT</code> 0, <code>OP_NEGATE</code> 1, <code>OP_RETURN</code> 2.
+@@INPUTS
+  <textarea id="src" aria-label="Chunk to build" spellcheck="false">OP_CONSTANT 1.2 @123
+OP_NEGATE @123
+OP_RETURN @123</textarea>
+@@PHASES
+<div>Walk the chunk with disassembleChunk</div>
+@@CSS
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:12px}
+.term{grid-column:1/-1}
+.bt{width:100%;border-collapse:collapse;font:14px/1.4 "JetBrains Mono",monospace}
+.bt th{font:600 13px Literata,Georgia,serif;color:var(--mute);text-align:left;padding:4px 6px;border-bottom:1px solid var(--rule)}
+.bt td{padding:5px 6px;border-bottom:1px solid var(--rule);white-space:nowrap}
+.bt td.r,.bt th.r{text-align:right}
+.bt tr.op td:nth-child(2){color:var(--blue);font-weight:600}
+.bt tr.arg td:nth-child(2){color:var(--red)}
+.bt tr.cur td{background:var(--bluet)}
+.bt tr.opnd td{background:var(--redt)}
+.bt tr.done td{opacity:.5}
+.bt td.mean{white-space:normal;color:var(--mute)}
+.pc{display:flex;gap:10px;align-items:baseline;padding:7px 10px;margin-bottom:6px;border-radius:4px;background:var(--redt);color:var(--red);font:15px "JetBrains Mono",monospace}
+.pc.cur{outline:2px solid var(--red)}
+.pc i{font-style:normal;color:var(--mute);font-size:13px}
+pre.out{margin:0;padding:14px;border-radius:6px;background:light-dark(#f2e9e1,#26233a);font:15px/1.55 "JetBrains Mono",monospace;overflow-x:auto;min-height:9em}
+pre.out b{color:var(--red);font-weight:600}
+pre.out .caret{display:inline-block;width:.55em;height:1.1em;vertical-align:-.15em;background:var(--ink);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){pre.out .caret{animation:none}}
+@@STAGE
+<div class="stage">
+  <section class="col" id="cCode"><h2>chunk.code and chunk.lines</h2><p class="sub">two parallel arrays, indexed by offset</p><div style="overflow-x:auto"><table class="bt" id="bt"></table></div></section>
+  <section class="col" id="cPool"><h2>chunk.constants</h2><p class="sub">looked up when the disassembler meets OP_CONSTANT</p><div id="pool"></div></section>
+  <section class="col term" id="cOut"><h2>stdout</h2><p class="sub">exactly what the printf calls write</p><pre class="out" id="out"></pre></section>
+</div>
+@@KEYS
+  <div><h3>Instructions have different sizes</h3><p><code>OP_CONSTANT</code> takes two bytes, the others one. Only the instruction's own handler knows, so it returns the next offset.</p></div>
+  <div><h3>The <code>|</code> column</h3><p>A line number is printed only when it differs from the previous byte's. Several instructions from the same source line show <code>|</code> instead.</p></div>
+  <div><h3>Garbage in, still readable</h3><p>A byte no case matches prints <code>Unknown opcode</code> and the walk moves on one byte. Mistakes in hand-built chunks show up instead of crashing the listing.</p></div>
+@@JS
+const PRESETS=[['main.c test chunk','OP_CONSTANT 1.2 @123\nOP_NEGATE @123\nOP_RETURN @123'],['several lines','OP_CONSTANT 1.2 @1\nOP_CONSTANT 3.4 @1\nOP_NEGATE @2\nOP_CONSTANT 5.6 @3\nOP_RETURN @3'],['unknown opcode','OP_CONSTANT 2 @7\nBYTE 9 @7\nOP_RETURN @8']];
+const SN={
+chunkL:{f:'src/debug.c',o:REPO,t:`void disassembleChunk(Chunk *chunk, const char *name) {
+  printf("== %s ==\\n", name);
+  for (int offset = 0; offset < chunk->count;) {
+    offset = disassembleInstruction(chunk, offset);
+  }
+}`,cap:'No offset++ in the for: the instruction decides how far to move.'},
+ins:{f:'src/debug.c',o:REPO,t:`int disassembleInstruction(Chunk *chunk, int offset) {
+  printf("%04d ", offset);
+  if (offset > 0 && chunk->lines[offset] == chunk->lines[offset - 1]) {
+    printf("  | ");
+  } else {
+    printf("%4d ", chunk->lines[offset]);
+  }
+
+  uint8_t instruction = chunk->code[offset];
+  switch (instruction) {
+  case OP_CONSTANT:
+    return constantInstruction("OP_CONSTANT", chunk, offset);
+  case OP_NEGATE:
+    return simpleInstruction("OP_NEGATE", offset);
+  case OP_RETURN:
+    return simpleInstruction("OP_RETURN", offset);
+  default:
+    printf("Unknown opcode %d\\n", instruction);
+    return offset + 1;
+  }
+}`},
+cons:{f:'src/debug.c',o:REPO,t:`static int constantInstruction(const char *name, Chunk *chunk, int offset) {
+  uint8_t constant = chunk->code[offset + 1];
+  printf("%-16s %4d '", name, constant);
+  printValue(chunk->constants.values[constant]);
+  printf("'\\n");
+  return offset + 2;
+}`,cap:'%-16s pads the name to 16 columns, left-aligned. %4d right-aligns the index in 4.'},
+simple:{f:'src/debug.c',o:REPO,t:`static int simpleInstruction(const char *name, int offset) {
+  printf("%s\\n", name);
+  return offset + 1;
+}`},
+pv:{f:'src/value.c',o:REPO,t:`void printValue(Value value) { printf("%g", value); }`}
+};
+const OPC={OP_CONSTANT:0,OP_NEGATE:1,OP_RETURN:2},NM=['OP_CONSTANT','OP_NEGATE','OP_RETURN'];
+const pad=(s,n,left)=>{s=String(s);return s.length>=n?s:left?s+' '.repeat(n-s.length):' '.repeat(n-s.length)+s};
+let stage=null;
+const build=src=>{
+  const code=[],lines=[],pool=[];let ln=1;
+  src.split('\n').map(l=>l.trim()).filter(Boolean).forEach((l,j)=>{
+    const m=l.match(/^(\w+)(?:\s+(-?\d+(?:\.\d+)?))?(?:\s*@\s*(\d+))?$/);
+    if(!m)throw new Error(`Line ${j+1}: write it as OP_NAME [value] @line.`);
+    const op=m[1].toUpperCase();if(m[3])ln=+m[3];
+    if(op==='OP_CONSTANT'){if(m[2]===undefined)throw new Error(`Line ${j+1}: OP_CONSTANT needs a value.`);
+      pool.push(+m[2]);if(pool.length>256)throw new Error('More than 256 constants do not fit a one-byte index.');
+      code.push(0,pool.length-1);lines.push(ln,ln)}
+    else if(op in OPC){code.push(OPC[op]);lines.push(ln)}
+    else if(op==='BYTE'){const v=+m[2];if(!(v>=0&&v<=255))throw new Error(`Line ${j+1}: BYTE needs 0 to 255.`);code.push(v);lines.push(ln)}
+    else throw new Error(`Line ${j+1}: use OP_CONSTANT, OP_NEGATE, OP_RETURN or BYTE n.`);
+  });
+  if(!code.length)throw new Error('Add at least one instruction.');
+  if(code.length>48)throw new Error('Keep it under 48 bytes.');
+  const kinds=[];for(let o=0;o<code.length;){kinds[o]='op';if(code[o]===0&&o+1<code.length){kinds[o+1]='arg';o+=2}else o++}
+  const F=[];let out='',cur=-1,opnd=-1,pc=-1,done=0;
+  const snap=(note,c,chain,hl)=>F.push({ph:0,out,cur,opnd,pc,done,note,c,chain,hl});
+  out='== test chunk ==\n';
+  snap(`<code>disassembleChunk(&amp;chunk, "test chunk")</code> prints the header. The chunk holds ${code.length} bytes, so the loop runs while <code>offset &lt; ${code.length}</code>.`,[['chunkL',['printf("== %s ==']]],'main → disassembleChunk()','out');
+  let o=0;
+  while(o<code.length){
+    cur=o;opnd=-1;pc=-1;
+    out+=pad(o,4).replace(/ /g,'0')+' ';
+    snap(`<code>offset = ${o}</code>. Call <code>disassembleInstruction(chunk, ${o})</code>. It prints the offset with <code>%04d</code>: <code>${pad(o,4).replace(/ /g,'0')}</code>.`,[['chunkL',['offset = disassembleInstruction']],['ins',['printf("%04d ", offset)']]],`disassembleChunk() → disassembleInstruction(chunk, ${o})`,'code');
+    const same=o>0&&lines[o]===lines[o-1];
+    out+=same?'  | ':pad(lines[o],4)+' ';
+    snap(same?`<code>lines[${o}]</code> is ${lines[o]}, the same as <code>lines[${o-1}]</code>. Print <code>|</code> instead of repeating it. Your code prints <code>"  | "</code>, 4 characters, while a line number takes 5 (<code>"%4d "</code>), so <code>|</code> rows sit one column left. The book uses <code>"   | "</code>.`:`<code>lines[${o}]</code> is ${lines[o]}${o>0?`, different from <code>lines[${o-1}]</code> (${lines[o-1]})`:', and this is the first byte'}. Print it with <code>%4d</code>.`,
+      [['ins',same?['offset > 0 &&','printf("  | ")']:['offset > 0 &&','printf("%4d ", chunk->lines']]],'disassembleInstruction() → line column','code');
+    const b=code[o];
+    if(b===0&&o+1<code.length){
+      const ix=code[o+1];opnd=o+1;pc=ix;
+      out+=pad('OP_CONSTANT',16,true)+' '+pad(ix,4)+" '"+fmt(pool[ix])+"'\n";
+      snap(`<code>code[${o}]</code> = 0, <code>OP_CONSTANT</code>. <code>constantInstruction</code> reads the operand <code>code[${o+1}]</code> = ${ix}, prints the name and index, then <code>printValue(constants.values[${ix}])</code> prints <code>${fmt(pool[ix])}</code>. It returns <code>${o} + 2 = ${o+2}</code>.`,
+        [['ins',['uint8_t instruction','case OP_CONSTANT','constantInstruction("OP_CONSTANT"']],['cons',['uint8_t constant','printf("%-16s','printValue(','return offset + 2']],['pv',['printf("%g"']]],'disassembleInstruction() → constantInstruction() → printValue()','pool');
+      o+=2;
+    }else if(b===1||b===2){
+      out+=NM[b]+'\n';
+      snap(`<code>code[${o}]</code> = ${b}, <code>${NM[b]}</code>. It has no operand, so <code>simpleInstruction</code> prints the name and returns <code>${o} + 1 = ${o+1}</code>.`,
+        [['ins',['uint8_t instruction','case '+NM[b],'simpleInstruction("'+NM[b]]],['simple',['printf("%s\\n"','return offset + 1']]],'disassembleInstruction() → simpleInstruction()','code');
+      o+=1;
+    }else{
+      out+='Unknown opcode '+b+'\n';
+      snap(`<code>code[${o}]</code> = ${b}${b===0?', OP_CONSTANT with its operand byte missing: the chunk ends here':''}. ${b===0?'It is read as an opcode anyway and':'No case matches, so'} the <code>default</code> branch prints <code>Unknown opcode ${b}</code> and returns <code>${o+1}</code>.`,
+        [['ins',['uint8_t instruction','default:','Unknown opcode','return offset + 1;']]],'disassembleInstruction() → default','code');
+      o+=1;
+    }
+    done=o;
+  }
+  cur=-1;opnd=-1;pc=-1;
+  snap(`<code>offset = ${o}</code> is no longer below <code>count = ${code.length}</code>. The loop ends: ${code.length} bytes, listed back as the instructions they encode.`,[['chunkL',['for (int offset']]],'disassembleChunk() returns','out');
+  stage=(f,p)=>{
+    ['cCode','cPool','cOut'].forEach(id=>$(id).classList.remove('hl'));
+    $({code:'cCode',pool:'cPool',out:'cOut'}[f.hl]).classList.add('hl');
+    $('bt').innerHTML='<thead><tr><th class="r">offset</th><th class="r">code</th><th>meaning</th><th class="r">lines</th></tr></thead><tbody>'+
+      code.map((b,j)=>{const k=kinds[j];const mean=k==='arg'?'constant index':b<3?NM[b]:'unknown';
+        return `<tr class="${k}${j===f.cur?' cur':''}${j===f.opnd?' opnd':''}${j<f.done&&j!==f.cur&&j!==f.opnd?' done':''}"><td class="r">${j}</td><td class="r">${b}</td><td class="mean">${mean}</td><td class="r">${lines[j]}</td></tr>`}).join('')+'</tbody>';
+    $('pool').innerHTML=pool.length?pool.map((v,j)=>`<div class="pc${j===f.pc?' cur':''}"><i>[${j}]</i>${fmt(v)}</div>`).join(''):'<p class="empty">empty</p>';
+    const prevLen=p?p.out.length:f.out.length;
+    $('out').innerHTML=esc(f.out.slice(0,prevLen))+'<b>'+esc(f.out.slice(prevLen))+'</b><span class="caret"></span>';
+  };
+  return F;
+};

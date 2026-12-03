@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growing a Chunk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, precise and calm
+   IDEA a memory map of main's Chunk struct and the heap blocks it points to, redrawn on every append
+   PICTURE the code and lines blocks as slot grids filling up, then being reallocated, copied and freed when full
+   COLOUR Rose Pine: Dawn by day, Main by night; love for data, pine/foam for code, iris for focus
+   TYPE Literata for prose and titles, JetBrains Mono for bytes and code
+   LAYOUT title and input on top, live stage left with narration and controls, C code panel right; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#faf4ed,#191724);--ink:light-dark(#575279,#e0def4);--mute:light-dark(#797593,#908caa);--rule:light-dark(#dfdad9,#403d52);--panel:light-dark(#fffaf3,#1f1d2e);--red:light-dark(#b4637a,#eb6f92);--blue:light-dark(#286983,#9ccfd8);--gold:light-dark(#ea9d34,#f6c177);--iris:light-dark(#907aa9,#c4a7e7);--redt:color-mix(in srgb,var(--red) 14%,var(--bg));--bluet:color-mix(in srgb,var(--blue) 14%,var(--bg))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{max-width:1760px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.series{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin:0 0 14px;color:var(--mute)}
+.series a{color:var(--mute);text-decoration:none;border-bottom:1px solid transparent}
+.series a:hover{border-color:var(--mute)}
+.series a.cur{color:var(--ink);font-weight:600}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0 0 20px;max-width:72ch;color:var(--mute)}
+code,input,textarea,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=text],input[type=number],textarea{font-size:16px;padding:10px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink)}
+input[type=text]{width:min(300px,100%)}
+input[type=number]{width:7em}
+textarea{width:min(520px,100%);min-height:7.5em;font-size:15px;line-height:1.5}
+button{font:600 15px/1 Literata,Georgia,serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--iris);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.presets button{font:400 14px "JetBrains Mono",monospace;min-height:36px;padding:0 10px;color:var(--mute)}
+.err{color:var(--red);min-height:1.4em;margin:6px 0 0}
+.phase{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:4px;margin:14px 0 12px}
+.phase div{padding:8px 12px;border-radius:4px;background:var(--panel);color:var(--mute);font-weight:600;transition:background .3s,color .3s}
+.phase div.on{background:var(--ink);color:var(--bg)}
+.work{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@media(min-width:1100px){.work{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.srcp{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}}
+.col{border:1px solid var(--rule);border-radius:8px;padding:14px;transition:box-shadow .3s}
+.col.hl{box-shadow:0 0 0 2px var(--ink)}
+.col h2{font-size:17px;margin:0;font-weight:600}
+.col .sub{font-size:13px;color:var(--mute);margin:0 0 10px}
+.empty{color:var(--mute);font-size:14px;font-style:italic}
+.new{animation:pop .45s ease-out}
+@keyframes pop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+.note{font-size:clamp(17px,2vw,20px);line-height:1.45;margin:18px 0 8px;min-height:3em;max-width:80ch}
+.note code,.lede code,.keys code{font-size:.9em;background:var(--panel);padding:1px 5px;border-radius:3px}
+.scrub{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scrub input{flex:1;accent-color:var(--ink);min-width:160px;height:44px}
+.scrub .count{font-size:14px;color:var(--mute);white-space:nowrap}
+.srcp{border:1px solid var(--rule);border-radius:8px;padding:14px;background:var(--panel)}
+.srcp .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.srcp h2{font-size:17px;margin:0 0 2px;font-weight:600}
+.srcp label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
+.chain{font:13px/1.5 "JetBrains Mono",monospace;color:var(--mute);margin:0 0 10px;overflow-wrap:anywhere}
+#snips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:10px;align-items:start}
+.snip{border:1px solid var(--rule);border-radius:6px;background:var(--bg);overflow:hidden}
+.snip header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:6px 10px;border-bottom:1px solid var(--rule);font:13px "JetBrains Mono",monospace}
+.snip .org{font:12px Literata,Georgia,serif;padding:1px 7px;border-radius:10px;background:var(--bluet);color:var(--blue);white-space:nowrap}
+.snip .org.book{background:var(--redt);color:var(--red)}
+.snip pre{margin:0;padding:6px 0;font:12.5px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.snip pre span{display:block;padding:0 10px;white-space:pre;border-left:3px solid transparent}
+.snip pre span.fold{color:var(--mute);font-style:italic}
+.snip pre span.on{background:color-mix(in srgb,var(--ink) 9%,transparent);border-left-color:var(--ink);font-weight:600}
+.snip .cap{margin:0;padding:6px 10px;border-top:1px dashed var(--rule);font-size:13px;color:var(--mute)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px;border-top:1px solid var(--rule)}
+.keys h3{font-size:17px;margin:0 0 4px}
+.keys p{margin:0;color:var(--mute)}
+.stage{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.6fr);gap:12px}
+.side{display:grid;gap:12px;align-content:start}
+.st{width:100%;border-collapse:collapse;font:14px/1.4 "JetBrains Mono",monospace}
+.st td{padding:6px 4px;border-bottom:1px solid var(--rule)}
+.st td:last-child{text-align:right}
+.st tr.chg td{color:var(--red);font-weight:600}
+.st td small{display:block;color:var(--mute);font-size:13px}
+.blk{border:1px solid var(--rule);border-radius:6px;padding:10px;margin-bottom:10px;transition:opacity .3s}
+.blk h3{font:600 14px/1.3 "JetBrains Mono",monospace;margin:0 0 8px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.blk h3 span{font-weight:400;color:var(--mute)}
+.blk.old{opacity:.5;border-style:dashed}
+.blk.moved{border-color:var(--gold)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.6em,1fr));gap:3px}
+.sl{border-radius:3px;padding:3px 0;text-align:center;font:13px/1.3 "JetBrains Mono",monospace;border:1px dashed var(--rule);color:var(--mute)}
+.sl.f{border-style:solid;border-color:transparent;background:var(--bluet);color:var(--blue)}
+.lines .sl.f{background:var(--redt);color:var(--red)}
+.sl.last{outline:2px solid var(--ink)}
+.freed{font:13px/1.5 "JetBrains Mono",monospace;color:var(--mute);margin:0}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-size:14px;margin-bottom:8px}
+.bar span{grid-column:1/-1}
+.bar div{height:14px;border-radius:3px;background:var(--blue);transition:width .4s}
+.bar.c div{background:var(--gold)}
+.bar b{font:600 14px "JetBrains Mono",monospace;text-align:right}
+@media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.side{display:contents}#cCost{order:3}}
+:is(code,pre,input,textarea,.mono,.chain,.snip,.tok,.row,.byte,.cell,.sl,.st,.bt,.hc,.by,.sc,.pc,.stat,.freed,.presets button,.held b){font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+@media(prefers-reduced-motion:reduce){.new{animation:none}*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="band">
+<nav class="series" aria-label="Chapter 14 pages"><a href="https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea">1. Why bytecode</a><a href="https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj" class="cur" aria-current="page">2. Growing a chunk</a><a href="https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us">3. Disassembler</a><a href="https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs">4. Constants</a></nav>
+<h1>How a chunk grows: writeChunk, GROW_ARRAY and reallocate</h1>
+<p class="lede"><code>writeChunk</code> appends one byte at a time. When <code>count</code> reaches <code>capacity</code>, the array doubles through <code>GROW_ARRAY</code> and <code>reallocate</code>, and <code>realloc</code> may move the block. Pick how many bytes to write and watch the struct, the heap and the cost. The bytes follow your <code>main.c</code> pattern; heap addresses are illustrative.</p>
+<form class="ctl" id="f">
+  <label for="src" class="mono" style="font-size:15px">bytes to write</label>
+  <input type="number" id="src" value="20" min="1" max="70" inputmode="numeric">
+  <button type="submit">Run</button>
+</form>
+<div class="presets" id="presets"></div>
+<p class="err" id="err" role="status"></p>
+<div class="phase" id="phase"><div>1. Append with writeChunk</div><div>2. Free with freeChunk</div></div>
+<div class="work"><div>
+<div class="stage">
+  <div class="side">
+    <section class="col" id="cStruct"><h2>Chunk chunk</h2><p class="sub">a struct in main's stack frame, passed as &amp;chunk</p><table class="st" id="struct"></table></section>
+    <section class="col" id="cCost"><h2>Cost so far</h2><p class="sub">bytes realloc had to copy, against bytes appended</p><div id="cost"></div></section>
+  </div>
+  <section class="col" id="cHeap"><h2>Heap</h2><p class="sub">blocks owned by the chunk. Solid slots are in use, dashed ones are allocated but free.</p><div id="heap"></div></section>
+</div>
+<p class="note" id="note" aria-live="polite"></p>
+<div class="scrub">
+<button type="button" id="back">Back</button>
+<button type="button" id="play" class="pri">Play</button>
+<button type="button" id="step">Step</button>
+<button type="button" id="reset">Reset</button>
+<input type="range" id="scr" min="0" max="0" value="0" aria-label="Step"><span class="count" id="count"></span></div>
+</div>
+<aside class="srcp" aria-live="polite"><div class="hd"><h2>The code doing this step</h2><label><input type="checkbox" id="full"> Full functions</label></div><p class="chain" id="chain"></p><div id="snips"></div></aside>
+</div>
+</main>
+<section class="band keys">
+  <div><h3>Doubling keeps appends cheap</h3><p>Each growth copies everything, but growths get rarer as the array doubles. The copies add up to less than the final capacity, which is under 2n for n appends, so one append costs O(1) on average.</p></div>
+  <div><h3>The address can change</h3><p><code>realloc</code> extends in place when it can and moves the block when it can't. Always store its return value; old pointers into the array go stale.</p></div>
+  <div><h3>One door for memory</h3><p>Every grow and free goes through <code>reallocate</code>. That is where the garbage collector in chapter 26 will count bytes.</p></div>
+</section>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=v=>String(+(+v).toPrecision(6));
+const hex=(n,w=2)=>n.toString(16).toUpperCase().padStart(w,'0');
+const REPO='your repo';
+const PRESETS=[['4 bytes (main.c)','4'],['8 bytes, exactly full','8'],['9 bytes, first growth','9'],['20 bytes','20'],['40 bytes','40']];
+const SN={
+write:{f:'src/chunk.c',o:REPO,t:`void writeChunk(Chunk *chunk, uint8_t byte, int line) {
+  if (chunk->capacity < chunk->count + 1) {
+    int oldCapacity = chunk->capacity;
+    chunk->capacity = GROW_CAPACITY(oldCapacity);
+    chunk->code =
+        GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
+    chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
+  }
+  chunk->code[chunk->count] = byte;
+  chunk->lines[chunk->count] = line;
+  chunk->count++;
+}`,cap:'chunk is a pointer to main\'s struct. chunk->count is (*chunk).count, so the change reaches the caller.'},
+mem:{f:'src/memory.h',o:REPO,t:`#define GROW_CAPACITY(capacity) ((capacity) < 8 ? 8 : (capacity) * 2)
+
+#define GROW_ARRAY(type, pointer, oldCount, newCount)                          \\
+  (type *)reallocate(pointer, sizeof(type) * (oldCount),                       \\
+                     sizeof(type) * (newCount))
+
+#define FREE_ARRAY(type, pointer, oldCount)                                    \\
+  reallocate(pointer, sizeof(type) * (oldCount), 0)`,cap:'GROW_ARRAY turns element counts into byte counts and casts the result back to type *.'},
+realloc:{f:'src/memory.c',o:REPO,t:`void *reallocate(void *pointer, size_t oldSize, size_t newSize) {
+  if (newSize == 0) {
+    free(pointer);
+    return NULL;
+  }
+
+  void *result = realloc(pointer, newSize);
+  if (result == NULL)
+    exit(1);
+  return result;
+}`,cap:'oldSize is unused today. The GC needs it later.'},
+free:{f:'src/chunk.c',o:REPO,t:`void freeChunk(Chunk *chunk) {
+  FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
+  FREE_ARRAY(int, chunk->lines, chunk->capacity);
+  freeValueArray(&chunk->constants);
+  initChunk(chunk);
+}
+
+void initChunk(Chunk *chunk) {
+  chunk->count = 0;
+  chunk->capacity = 0;
+  chunk->code = NULL;
+  chunk->lines = NULL;
+  initValueArray(&chunk->constants);
+}`}
+};
+const NAMES=['OP_CONSTANT','OP_NEGATE','OP_RETURN'];
+let stage=null;
+const build=src=>{
+  const N=Math.round(+src);
+  if(!(N>=1&&N<=70))throw new Error('Pick a number from 1 to 70.');
+  const arr=[];let ci=0,line=123;
+  while(arr.length<N){arr.push({b:0,m:'OP_CONSTANT',line});arr.push({b:ci,m:'constant index '+ci,line});arr.push({b:1,m:'OP_NEGATE',line});ci++;line++}
+  arr.length=N;arr[N-1]={b:2,m:'OP_RETURN',line:arr[N-1].line};
+  const F=[];let top=0x5000,count=0,cap=0,code=null,lines=null,freed=[],copied=0,allocs=0,chg=[],old=null,moved={};
+  const H=a=>a===null?'NULL':'0x'+hex(a,4);
+  const alloc=size=>{const a=top;top+=size;allocs++;return a};
+  const re=(blk,newSize,kind)=>{
+    if(!blk){return{blk:{addr:alloc(newSize),size:newSize,data:[]},how:'new'}}
+    if(blk.addr+blk.size===top){top+=newSize-blk.size;return{blk:{addr:blk.addr,size:newSize,data:blk.data},how:'inplace'}}
+    const nb={addr:alloc(newSize),size:newSize,data:[...blk.data]};copied+=blk.size;freed.push({addr:blk.addr,size:blk.size,kind});return{blk:nb,how:'moved',old:blk}};
+  const snap=(note,c,chain,x={})=>F.push(Object.assign({ph:0,count,cap,code:code&&{...code,data:[...code.data]},lines:lines&&{...lines,data:[...lines.data]},freed:[...freed],copied,allocs,chg:[...chg],old,moved:{...moved},note,c,chain},x));
+  snap(`<code>initChunk</code> left everything empty: <code>count</code> and <code>capacity</code> are 0 and both pointers are <code>NULL</code>. Nothing is on the heap yet.`,[['free',['chunk->count = 0','chunk->code = NULL']]],'main → initChunk(&chunk)');
+  arr.forEach(({b,m,line:ln})=>{
+    const call=`<code>writeChunk(&amp;chunk, ${b}, ${ln})</code>`;
+    if(cap<count+1){
+      chg=['capacity'];old=null;moved={};
+      snap(`${call}: <code>capacity ${cap} &lt; count + 1 = ${count+1}</code>. No free slot, so the arrays must grow first.`,[['write',['if (chunk->capacity']]],'writeChunk() → capacity check');
+      const oc=cap;cap=cap<8?8:cap*2;
+      snap(`<code>oldCapacity = ${oc}</code>, saved because the next line overwrites <code>capacity</code>. <code>GROW_CAPACITY(${oc})</code> = <code>${cap}</code>${oc<8?': below 8, jump straight to 8.':': double it.'}`,[['write',['int oldCapacity','= GROW_CAPACITY(']],['mem',['#define GROW_CAPACITY']]],`GROW_CAPACITY(${oc}) → ${cap}`);
+      let r=re(code,cap,'code');code=r.blk;chg=['code'];old=r.old?{...r.old,kind:'code'}:null;moved={code:r.how};
+      const bytes=`<code>reallocate(${H(r.old?r.old.addr:oc?r.blk.addr:null)}, ${oc}, ${cap})</code>`;
+      snap(r.how==='new'?`<code>GROW_ARRAY(uint8_t, NULL, 0, ${cap})</code> → ${bytes}. <code>realloc(NULL, ${cap})</code> acts like <code>malloc</code>: a fresh ${cap}-byte block at <code>${H(code.addr)}</code>.`
+        :r.how==='inplace'?`<code>GROW_ARRAY(uint8_t, code, ${oc}, ${cap})</code> → ${bytes}. The block is the last one on the heap, so <code>realloc</code> extends it in place. Nothing copied, same address.`
+        :`<code>GROW_ARRAY(uint8_t, code, ${oc}, ${cap})</code> → ${bytes}. Another block sits right after it, so <code>realloc</code> allocates ${cap} bytes at <code>${H(code.addr)}</code>, copies ${oc} bytes and frees <code>${H(r.old.addr)}</code>. <code>chunk-&gt;code</code> now holds the new address.`,
+        [['write',['chunk->code =','GROW_ARRAY(uint8_t']],['mem',['#define GROW_ARRAY','(type *)reallocate','sizeof(type) * (newCount)']],['realloc',['realloc(pointer, newSize)','return result']]],'GROW_ARRAY → reallocate() → realloc()');
+      r=re(lines,cap*4,'lines');lines=r.blk;chg=['lines'];old=r.old?{...r.old,kind:'lines'}:null;moved={lines:r.how};
+      snap(`Same for <code>lines</code>, but <code>sizeof(int)</code> is 4: <code>GROW_ARRAY(int, ${oc?'lines':'NULL'}, ${oc}, ${cap})</code> asks for ${cap*4} bytes. ${r.how==='new'?`New block at <code>${H(lines.addr)}</code>.`:r.how==='inplace'?'It is last on the heap, so it grows in place.':`It moves to <code>${H(lines.addr)}</code>; ${oc*4} bytes copied.`}`,
+        [['write',['chunk->lines = GROW_ARRAY']],['realloc',['realloc(pointer, newSize)']]],'GROW_ARRAY(int, …) → reallocate() → realloc()');
+      old=null;moved={};
+    }
+    const pre=chg.length&&F[F.length-1].chg[0]==='lines'?'':`<code>capacity ${cap} ≥ count + 1 = ${count+1}</code>: room left, no growth. `;
+    code.data.push(b);lines.data.push(ln);
+    chg=['count'];
+    snap(`${pre}${call}: <code>code[${count}] = ${b}</code> (${m}). <code>code[${count}]</code> means <code>*(code + ${count})</code>, address <code>${H(code.addr+count)}</code>. <code>lines[${count}] = ${ln}</code>, then <code>count++</code> makes it ${count+1}.`,
+      [['write',['code[chunk->count]','lines[chunk->count]','count++']]],'writeChunk() → store byte and line');
+    count++;
+  });
+  const cAddr=code.addr,lAddr=lines.addr,fc=cap;
+  freed.push({addr:cAddr,size:cap,kind:'code'},{addr:lAddr,size:cap*4,kind:'lines'});
+  code=null;lines=null;count=0;cap=0;chg=['count','capacity','code','lines'];
+  snap(`<code>freeChunk</code>: <code>FREE_ARRAY(uint8_t, code, ${fc})</code> → <code>reallocate(${H(cAddr)}, ${fc}, 0)</code> → <code>free</code>. The same for <code>lines</code> (${fc*4} bytes). Then <code>initChunk</code> resets the fields. In total: ${N} appends, ${copied} bytes copied, ${allocs} blocks allocated.`,
+    [['free',['FREE_ARRAY(uint8_t','FREE_ARRAY(int','initChunk(chunk);']],['realloc',['newSize == 0','free(pointer)']]],'freeChunk() → FREE_ARRAY → reallocate(p, n, 0) → free()',{ph:1});
+  const maxBar=Math.max(N*5,F[F.length-1].copied,1);
+  stage=(f,p)=>{
+    ['cStruct','cHeap'].forEach(id=>$(id).classList.remove('hl'));
+    $(f.chg.some(c=>c==='code'||c==='lines')&&f.ph===0?'cHeap':'cStruct').classList.add('hl');
+    const row=(k,v,s)=>`<tr class="${f.chg.includes(k)?'chg':''}"><td>${k}</td><td>${v}${s?` <small>${s}</small>`:''}</td></tr>`;
+    $('struct').innerHTML=row('count',f.count)+row('capacity',f.cap)+row('code',f.code?H(f.code.addr):'NULL','uint8_t *')+row('lines',f.lines?H(f.lines.addr):'NULL','int *')+`<tr><td>constants</td><td>{0, 0, NULL} <small>unused here</small></td></tr>`;
+    const blk=(b,kind,cls)=>{const n=kind==='code'?b.size:b.size/4;
+      return `<div class="blk ${kind}${cls}"><h3>${kind} <span>${H(b.addr)} · ${b.size} bytes · ${n} × ${kind==='code'?'uint8_t':'int'}</span></h3><div class="slots">${Array.from({length:n},(_,j)=>j<b.data.length?`<div class="sl f${j===b.data.length-1&&f.chg[0]==='count'?' last':''}${p&&!p.chg.includes(kind)&&f.chg.includes(kind)&&f.moved[kind]==='moved'?' new':''}">${kind==='code'?hex(b.data[j]):b.data[j]}</div>`:'<div class="sl">·</div>').join('')}</div></div>`};
+    let h='';
+    if(f.old)h+=`<div class="blk old"><h3>${f.old.kind} (old) <span>${H(f.old.addr)} · copied, then freed</span></h3></div>`;
+    if(f.code)h+=blk(f.code,'code',f.moved.code==='moved'?' moved':'');
+    if(f.lines)h+=blk(f.lines,'lines',f.moved.lines==='moved'?' moved':'');
+    if(!f.code&&!f.lines)h+='<p class="empty">No blocks: the chunk owns no heap memory.</p>';
+    h+=f.freed.length?`<p class="freed">freed: ${f.freed.map(x=>`${x.kind} ${H(x.addr)} (${x.size} B)`).join(', ')}</p>`:'';
+    $('heap').innerHTML=h;
+    const appended=F.slice(0,F.indexOf(f)+1).filter(x=>x.chg[0]==='count'&&x.ph===0).length;
+    const ab=appended*5;
+    $('cost').innerHTML=`<div class="bar"><span>appended</span><div style="width:${ab/maxBar*100}%"></div><b>${ab}</b></div>`+
+      `<div class="bar c"><span>copied by realloc</span><div style="width:${f.copied/maxBar*100}%"></div><b>${f.copied}</b></div>`+
+      `<p class="sub" style="margin:6px 0 0">${appended} writes × 5 bytes each (1 code + 4 line). ${f.allocs} blocks allocated. Copies stay below the final capacity × 5, under twice the bytes appended.</p>`;
+  };
+  return F;
+};
+let F=[],k=0,prev=null,timer=null,full=false;
+const fold=(L,nd)=>{
+  const on=L.map(l=>nd.some(x=>l.includes(x))),keep=L.map((_,j)=>full||j===0||j===L.length-1||on[j]||on[j-1]||on[j+1]);
+  let out='',j=0;
+  while(j<L.length){
+    if(keep[j]){out+=`<span${on[j]?' class="on"':''}>${esc(L[j])||' '}</span>`;j++;continue}
+    let e=j;while(e<L.length&&!keep[e])e++;
+    out+=e-j===1?`<span>${esc(L[j])||' '}</span>`:`<span class="fold">  ⋯ ${e-j} lines</span>`;j=e;
+  }
+  return out;
+};
+const render=()=>{
+  const f=F[k],p=prev!==null&&prev===k-1?F[k-1]:null;
+  [...$('phase').children].forEach((d,j)=>d.classList.toggle('on',f.ph===j));
+  stage(f,p);
+  $('note').innerHTML=f.note;
+  $('chain').textContent=f.chain||'';
+  $('snips').innerHTML=(f.c||[]).map(([id,nd])=>{const n=SN[id];
+    return `<div class="snip"><header><span>${esc(n.f)}</span><span class="org${n.o===REPO?'':' book'}">${esc(n.o)}</span></header><pre>${fold(n.t.split('\n'),nd)}</pre>${n.cap?`<p class="cap">${esc(n.cap)}</p>`:''}</div>`}).join('');
+  $('scr').max=F.length-1;$('scr').value=k;
+  $('count').textContent=`Step ${k+1} of ${F.length}`;
+  $('play').textContent=timer?'Pause':(k===F.length-1?'Replay':'Play');
+  prev=k;
+};
+const go=n=>{k=Math.max(0,Math.min(F.length-1,n));render()};
+const stop=()=>{clearInterval(timer);timer=null};
+const play=()=>{if(timer){stop();render();return}if(k===F.length-1){prev=null;go(0)}
+  timer=setInterval(()=>{if(k>=F.length-1){stop();render();return}go(k+1)},1700);render()};
+const load=src=>{
+  try{F=build(src);$('err').textContent='';stop();prev=null;go(0)}
+  catch(e){$('err').textContent=e.message}
+};
+$('presets').innerHTML=PRESETS.map(([l,v],j)=>`<button type="button" data-j="${j}">${esc(l)}</button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const v=PRESETS[+b.dataset.j][1];$('src').value=v;load(v)}});
+$('f').addEventListener('submit',e=>{e.preventDefault();load($('src').value)});
+$('step').addEventListener('click',()=>{stop();go(k+1)});
+$('back').addEventListener('click',()=>{stop();prev=null;go(k-1)});
+$('reset').addEventListener('click',()=>{stop();prev=null;go(0)});
+$('play').addEventListener('click',play);
+$('full').addEventListener('change',e=>{full=e.target.checked;prev=null;render()});
+$('scr').addEventListener('input',e=>{stop();prev=null;go(+e.target.value)});
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+  if(e.key==='ArrowRight'){stop();go(k+1)}else if(e.key==='ArrowLeft'){stop();prev=null;go(k-1)}});
+load($('src').value);
+}
+</script>
+</body>
+</html>

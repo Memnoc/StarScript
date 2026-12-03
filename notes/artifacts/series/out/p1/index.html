@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tree Walk vs Bytecode</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, precise and calm
+   IDEA one expression run twice, once as jlox's pointer-linked tree on a shared heap, once as clox's flat byte array
+   PICTURE heap map where the tree walk jumps between scattered objects, beside the contiguous chunk the VM reads front to back
+   COLOUR Rose Pine: Dawn by day, Main by night; love for data, pine/foam for code, iris for focus
+   TYPE Literata for prose and titles, JetBrains Mono for bytes and code
+   LAYOUT title and input on top, live stage left with narration and controls, C code panel right; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#faf4ed,#191724);--ink:light-dark(#575279,#e0def4);--mute:light-dark(#797593,#908caa);--rule:light-dark(#dfdad9,#403d52);--panel:light-dark(#fffaf3,#1f1d2e);--red:light-dark(#b4637a,#eb6f92);--blue:light-dark(#286983,#9ccfd8);--gold:light-dark(#ea9d34,#f6c177);--iris:light-dark(#907aa9,#c4a7e7);--redt:color-mix(in srgb,var(--red) 14%,var(--bg));--bluet:color-mix(in srgb,var(--blue) 14%,var(--bg))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{max-width:1760px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.series{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin:0 0 14px;color:var(--mute)}
+.series a{color:var(--mute);text-decoration:none;border-bottom:1px solid transparent}
+.series a:hover{border-color:var(--mute)}
+.series a.cur{color:var(--ink);font-weight:600}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0 0 20px;max-width:72ch;color:var(--mute)}
+code,input,textarea,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=text],input[type=number],textarea{font-size:16px;padding:10px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink)}
+input[type=text]{width:min(300px,100%)}
+input[type=number]{width:7em}
+textarea{width:min(520px,100%);min-height:7.5em;font-size:15px;line-height:1.5}
+button{font:600 15px/1 Literata,Georgia,serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--iris);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.presets button{font:400 14px "JetBrains Mono",monospace;min-height:36px;padding:0 10px;color:var(--mute)}
+.err{color:var(--red);min-height:1.4em;margin:6px 0 0}
+.phase{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:4px;margin:14px 0 12px}
+.phase div{padding:8px 12px;border-radius:4px;background:var(--panel);color:var(--mute);font-weight:600;transition:background .3s,color .3s}
+.phase div.on{background:var(--ink);color:var(--bg)}
+.work{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@media(min-width:1100px){.work{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.srcp{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}}
+.col{border:1px solid var(--rule);border-radius:8px;padding:14px;transition:box-shadow .3s}
+.col.hl{box-shadow:0 0 0 2px var(--ink)}
+.col h2{font-size:17px;margin:0;font-weight:600}
+.col .sub{font-size:13px;color:var(--mute);margin:0 0 10px}
+.empty{color:var(--mute);font-size:14px;font-style:italic}
+.new{animation:pop .45s ease-out}
+@keyframes pop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+.note{font-size:clamp(17px,2vw,20px);line-height:1.45;margin:18px 0 8px;min-height:3em;max-width:80ch}
+.note code,.lede code,.keys code{font-size:.9em;background:var(--panel);padding:1px 5px;border-radius:3px}
+.scrub{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scrub input{flex:1;accent-color:var(--ink);min-width:160px;height:44px}
+.scrub .count{font-size:14px;color:var(--mute);white-space:nowrap}
+.srcp{border:1px solid var(--rule);border-radius:8px;padding:14px;background:var(--panel)}
+.srcp .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.srcp h2{font-size:17px;margin:0 0 2px;font-weight:600}
+.srcp label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
+.chain{font:13px/1.5 "JetBrains Mono",monospace;color:var(--mute);margin:0 0 10px;overflow-wrap:anywhere}
+#snips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:10px;align-items:start}
+.snip{border:1px solid var(--rule);border-radius:6px;background:var(--bg);overflow:hidden}
+.snip header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:6px 10px;border-bottom:1px solid var(--rule);font:13px "JetBrains Mono",monospace}
+.snip .org{font:12px Literata,Georgia,serif;padding:1px 7px;border-radius:10px;background:var(--bluet);color:var(--blue);white-space:nowrap}
+.snip .org.book{background:var(--redt);color:var(--red)}
+.snip pre{margin:0;padding:6px 0;font:12.5px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.snip pre span{display:block;padding:0 10px;white-space:pre;border-left:3px solid transparent}
+.snip pre span.fold{color:var(--mute);font-style:italic}
+.snip pre span.on{background:color-mix(in srgb,var(--ink) 9%,transparent);border-left-color:var(--ink);font-weight:600}
+.snip .cap{margin:0;padding:6px 10px;border-top:1px dashed var(--rule);font-size:13px;color:var(--mute)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px;border-top:1px solid var(--rule)}
+.keys h3{font-size:17px;margin:0 0 4px}
+.keys p{margin:0;color:var(--mute)}
+.stage{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
+.heap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.hc{border-radius:4px;padding:3px 5px;font:13px/1.3 "JetBrains Mono",monospace;background:var(--panel);color:var(--mute);min-height:44px;border:2px solid transparent;transition:background .3s,border-color .3s,opacity .3s}
+.hc{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hc i{display:block;font-style:normal;opacity:.75}
+.hc.lit{background:var(--redt);color:var(--red)}
+.hc.node{background:var(--bluet);color:var(--blue)}
+.hc.obj{opacity:.55}
+.hc.seen{box-shadow:inset 0 0 0 1px currentColor}
+.hc.cur{border-color:var(--ink);color:var(--ink);font-weight:600}
+.dim .heap,.dim .bytes,.dim .pool{opacity:.45}
+.bytes{display:grid;grid-template-columns:repeat(auto-fill,minmax(3.1em,1fr));gap:4px;margin-bottom:10px}
+.by{border-radius:4px;padding:3px 4px;text-align:center;font:14px/1.3 "JetBrains Mono",monospace;background:var(--bluet);color:var(--blue);border:2px solid transparent}
+.by i{display:block;font-style:normal;font-size:13px;opacity:.7}
+.by.op{background:var(--blue);color:var(--bg)}
+.by.read{opacity:.45}
+.by.cur{border-color:var(--ink)}
+.pool .pc{display:inline-block;margin:0 4px 4px 0;padding:3px 8px;border-radius:4px;background:var(--redt);color:var(--red);font:14px "JetBrains Mono",monospace}
+.list{display:flex;flex-direction:column-reverse;gap:5px}
+.sc{padding:6px 8px;border-radius:4px;border:1px solid var(--ink);text-align:center;font:13px/1.35 "JetBrains Mono",monospace;overflow-wrap:anywhere}
+.sc.top{background:var(--ink);color:var(--bg)}
+.stat{font:13px/1.4 "JetBrains Mono",monospace;color:var(--mute);margin:0 0 10px}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#cHeap{grid-column:1/-1}}
+@media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr)}}
+:is(code,pre,input,textarea,.mono,.chain,.snip,.tok,.row,.byte,.cell,.sl,.st,.bt,.hc,.by,.sc,.pc,.stat,.freed,.presets button,.held b){font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+@media(prefers-reduced-motion:reduce){.new{animation:none}*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="band">
+<nav class="series" aria-label="Chapter 14 pages"><a href="https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea" class="cur" aria-current="page">1. Why bytecode</a><a href="https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj">2. Growing a chunk</a><a href="https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us">3. Disassembler</a><a href="https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs">4. Constants</a></nav>
+<h1>Why clox runs bytecode instead of walking a tree</h1>
+<p class="lede">jlox evaluated the AST: Java objects scattered across the heap, each reached by following a pointer. clox flattens the same expression into one byte array and reads it front to back. Run both on the same expression and watch where the memory reads go. Heap addresses are illustrative.</p>
+<form class="ctl" id="f">
+  <input type="text" id="src" value="1 + 2 * 3" aria-label="Expression" autocomplete="off" spellcheck="false">
+  <button type="submit">Run</button>
+</form>
+<div class="presets" id="presets"></div>
+<p class="err" id="err" role="status"></p>
+<div class="phase" id="phase"><div>1. jlox: walk the tree</div><div>2. clox: run the bytecode</div></div>
+<div class="work"><div>
+<div class="stage">
+  <section class="col" id="cHeap"><h2>Heap (jlox)</h2><p class="stat" id="heapSub"></p><div class="heap" id="heap"></div></section>
+  <section class="col" id="cBytes"><h2>Chunk (clox)</h2><p class="stat" id="bytesSub"></p><div class="bytes" id="bytes"></div><div class="pool" id="pool"></div></section>
+  <section class="col" id="cStack"><h2 id="stackH">Stack</h2><p class="stat" id="stackSub"></p><div class="list" id="stack"></div></section>
+</div>
+<p class="note" id="note" aria-live="polite"></p>
+<div class="scrub">
+<button type="button" id="back">Back</button>
+<button type="button" id="play" class="pri">Play</button>
+<button type="button" id="step">Step</button>
+<button type="button" id="reset">Reset</button>
+<input type="range" id="scr" min="0" max="0" value="0" aria-label="Step"><span class="count" id="count"></span></div>
+</div>
+<aside class="srcp" aria-live="polite"><div class="hd"><h2>The code doing this step</h2><label><input type="checkbox" id="full"> Full functions</label></div><p class="chain" id="chain"></p><div id="snips"></div></aside>
+</div>
+</main>
+<section class="band keys">
+  <div><h3>A tree is many objects</h3><p>Every node is its own heap allocation, placed wherever the allocator had room. Reaching a child means loading an address and jumping to it.</p></div>
+  <div><h3>A chunk is one block</h3><p>The same program fits in a few contiguous bytes. The CPU cache loads neighbouring bytes together, so the next instruction is usually already there.</p></div>
+  <div><h3>The cost moves to the compiler</h3><p>Flattening the tree is extra work done once, before running. Loops that run millions of times then pay only for the cheap byte reads.</p></div>
+</section>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=v=>String(+(+v).toPrecision(6));
+const hex=(n,w=2)=>n.toString(16).toUpperCase().padStart(w,'0');
+const REPO='your repo';
+const PRESETS=[['1 + 2 * 3','1 + 2 * 3'],['(1 + 2) * 3','(1 + 2) * 3'],['4 + 5','4 + 5'],['-1.5 + 4 / 2','-1.5 + 4 / 2'],['1 - 2 - 3 * 4','1 - 2 - 3 * 4']];
+const J7='jlox, ch 7',BK='book ch 15, not written yet';
+const SN={
+expr:{f:'Expr.java (generated)',o:'jlox, ch 5',t:`static class Binary extends Expr {
+  final Expr left;
+  final Token operator;
+  final Expr right;
+}
+
+static class Grouping extends Expr {
+  final Expr expression;
+}
+
+static class Literal extends Expr {
+  final Object value;
+}`,cap:'Trimmed. A field of type Expr is a reference: the address of another object on the heap.'},
+eval:{f:'Interpreter.java',o:J7,t:`private Object evaluate(Expr expr) {
+  return expr.accept(this);
+}
+
+@Override
+public Object visitLiteralExpr(Expr.Literal expr) {
+  return expr.value;
+}`},
+group:{f:'Interpreter.java',o:J7,t:`@Override
+public Object visitGroupingExpr(Expr.Grouping expr) {
+  return evaluate(expr.expression);
+}`,cap:'A whole object, and a jump, just to remember that there were parentheses.'},
+unary:{f:'Interpreter.java',o:J7,t:`@Override
+public Object visitUnaryExpr(Expr.Unary expr) {
+  Object right = evaluate(expr.right);
+
+  switch (expr.operator.type) {
+    case MINUS:
+      return -(double)right;
+  }
+  return null;
+}`,cap:'Trimmed: the BANG case is left out.'},
+binary:{f:'Interpreter.java',o:J7,t:`@Override
+public Object visitBinaryExpr(Expr.Binary expr) {
+  Object left = evaluate(expr.left);
+  Object right = evaluate(expr.right);
+
+  switch (expr.operator.type) {
+    case MINUS:
+      return (double)left - (double)right;
+    case PLUS:
+      return (double)left + (double)right;
+    case SLASH:
+      return (double)left / (double)right;
+    case STAR:
+      return (double)left * (double)right;
+  }
+  return null;
+}`,cap:'Trimmed: string concatenation, comparisons and type checks are left out.'},
+chunk:{f:'src/chunk.h',o:REPO,t:`typedef struct {
+  int count;
+  int capacity;
+  uint8_t *code;
+  int *lines;
+  ValueArray constants;
+} Chunk;`,cap:'code points at one block of bytes. Instruction n+1 sits right after instruction n.'},
+run:{f:'src/vm.c',o:REPO,t:`static InterpretResult run() {
+#define READ_BYTE() (*vm.ip++)
+#define READ_CONSTANT() (vm.chunk->constants.values[READ_BYTE()])
+
+  for (;;) {
+    uint8_t instruction;
+    switch (instruction = READ_BYTE()) {
+    case OP_CONSTANT: {
+      Value constant = READ_CONSTANT();
+      push(constant);
+      break;
+    }
+    case OP_NEGATE:
+      push(-pop());
+      break;
+    case OP_RETURN: {
+      printValue(pop());
+      printf("\\n");
+      return INTERPRET_OK;
+    }
+    }
+  }
+}`,cap:'Trimmed: the DEBUG_TRACE_EXECUTION block and #undefs are left out.'},
+binop:{f:'vm.c, inside run()',o:BK,t:`#define BINARY_OP(op) \\
+    do { \\
+      double b = pop(); \\
+      double a = pop(); \\
+      push(a op b); \\
+    } while (false)
+
+    case OP_ADD:      BINARY_OP(+); break;
+    case OP_SUBTRACT: BINARY_OP(-); break;
+    case OP_MULTIPLY: BINARY_OP(*); break;
+    case OP_DIVIDE:   BINARY_OP(/); break;`,cap:'b is popped first: it was pushed last, so it is the right operand.'}
+};
+const PREC={'+':1,'-':1,'*':2,'/':2};
+const OPS={'+':'OP_ADD','-':'OP_SUBTRACT','*':'OP_MULTIPLY','/':'OP_DIVIDE'};
+const BYTE={OP_CONSTANT:0,OP_ADD:1,OP_SUBTRACT:2,OP_MULTIPLY:3,OP_DIVIDE:4,OP_NEGATE:5,OP_RETURN:6};
+const CASE={'+':'case PLUS','-':'case MINUS','*':'case STAR','/':'case SLASH'};
+const VIS={lit:'visitLiteralExpr',bin:'visitBinaryExpr',grp:'visitGroupingExpr',neg:'visitUnaryExpr'};
+const OTHER=['Token','Str','chars','Map','List','Env'];
+const CELLS=28,BASE=0x400,STEP=0x20;
+const scan=src=>{
+  const re=/\s*(?:(\d+(?:\.\d+)?)|([-+*\/()]))/y,out=[];let m;
+  src=src.replace(/;\s*$/,'');
+  while(re.lastIndex<src.length){
+    const at=re.lastIndex;if(!/\S/.test(src.slice(at)))break;
+    if(!(m=re.exec(src)))throw new Error('Unexpected "'+src.slice(at).trim()[0]+'". Use numbers, + - * / and parentheses.');
+    out.push(m[1]!==undefined?{k:'num',v:m[1]}:{k:m[2]});
+  }
+  out.push({k:'eof'});return out;
+};
+let S=null,stage=null;
+const build=src=>{
+  const toks=scan(src);let i=0;
+  const prim=()=>{const t=toks[i];
+    if(t.k==='num'){i++;return{t:'lit',v:+t.v}}
+    if(t.k==='('){i++;const e=ex(0);if(toks[i].k!==')')throw new Error('Missing ")".');i++;return{t:'grp',e}}
+    if(t.k==='-'){i++;return{t:'neg',e:ex(3)}}
+    throw new Error(t.k==='eof'?'Expression ends too early.':'Unexpected "'+t.k+'".')};
+  const ex=p=>{let l=prim();while(PREC[toks[i].k]>p){const op=toks[i].k;i++;l={t:'bin',op,l,r:ex(PREC[op])}}return l};
+  const root=ex(0);if(toks[i].k!=='eof')throw new Error('Unexpected "'+toks[i].k+'".');
+  const nodes=[];(function walk(n){nodes.push(n);if(n.l){walk(n.l);walk(n.r)}else if(n.e)walk(n.e)})(root);
+  if(nodes.length>20)throw new Error('Keep it to about 10 numbers so the tree fits the heap map.');
+  let seed=[...src].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7)>>>0||1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  const order=[...Array(CELLS).keys()].sort(()=>rnd()-.5);
+  const heap=Array(CELLS).fill(null);
+  nodes.forEach((n,j)=>{n.cell=order[j];n.addr=BASE+n.cell*STEP;heap[n.cell]=n});
+  order.slice(nodes.length).forEach(c=>{if(rnd()<.45)heap[c]={t:'obj',name:OTHER[Math.floor(rnd()*OTHER.length)]}});
+  const pool=[],code=[];
+  (function gen(n){if(n.t==='lit'){pool.push(n.v);code.push(['OP_CONSTANT',pool.length-1])}
+    else if(n.t==='grp')gen(n.e);else if(n.t==='neg'){gen(n.e);code.push(['OP_NEGATE'])}
+    else{gen(n.l);gen(n.r);code.push([OPS[n.op]])}})(root);
+  code.push(['OP_RETURN']);
+  let off=0;const offs=code.map(c=>{const o=off;off+=c.length;return o});const nb=off;
+  const bytes=code.flatMap(([op,a],j)=>a===undefined?[{v:BYTE[op],op:1,ins:j}]:[{v:BYTE[op],op:1,ins:j},{v:a,op:0,ins:j}]);
+  const F=[];let cur=-1,seen=[],cs=[],hops=0,dist=0,last=null,reads=0;
+  const A=n=>'<code>0x'+hex(n.addr,3)+'</code>';
+  const visit=n=>{reads++;if(last!==null&&last!==n.addr){hops++;dist+=Math.abs(n.addr-last)}last=n.addr;cur=n.cell;if(!seen.includes(n.cell))seen.push(n.cell)};
+  const snap=(note,c,chain,x={})=>F.push(Object.assign({ph:0,cur,seen:[...seen],cs:[...cs],hops,dist,ip:-1,stack:[],note,c,chain},x));
+  snap(`The parser built this tree: ${nodes.length} objects on the heap, mixed in with whatever else the program allocated. A node reaches its children only through pointer fields.`,[['expr',['final Expr left','final Expr right','final Expr expression']]],'Parser → new Expr.Binary(left, operator, right)');
+  const ev=n=>{
+    visit(n);cs.push(VIS[n.t]+' '+(n.t==='lit'?fmt(n.v):n.t==='bin'?n.op:n.t==='grp'?'( )':'-'));
+    if(n.t==='lit'){snap(`Jump to ${A(n)}: a Literal object. <code>visitLiteralExpr</code> returns its value <code>${fmt(n.v)}</code>.`,[['eval',['expr.accept','return expr.value']]],'evaluate() → accept() → visitLiteralExpr()');cs.pop();return n.v}
+    if(n.t==='grp'){snap(`Jump to ${A(n)}: a Grouping object. It holds a single pointer, to ${A(n.e)}. Follow it.`,[['group',['evaluate(expr.expression)']]],'visitGroupingExpr() → evaluate()');const v=ev(n.e);cs.pop();return v}
+    if(n.t==='neg'){snap(`Jump to ${A(n)}: a Unary object. Evaluate its operand at ${A(n.e)} first.`,[['unary',['Object right']]],'visitUnaryExpr() → evaluate(expr.right)');
+      const v=ev(n.e);visit(n);snap(`Back at ${A(n)} to read <code>operator.type</code>: negate <code>${fmt(v)}</code> and return <code>${fmt(-v)}</code>.`,[['unary',['switch','return -(double)right']]],'visitUnaryExpr() → return');cs.pop();return -v}
+    snap(`Jump to ${A(n)}: a Binary <code>${n.op}</code> object. Load its left pointer, ${A(n.l)}, and evaluate that first.`,[['binary',['Object left']]],'visitBinaryExpr() → evaluate(expr.left)');
+    const l=ev(n.l);visit(n);
+    snap(`Back at ${A(n)}: left is <code>${fmt(l)}</code>. Load the right pointer, ${A(n.r)}, and evaluate it.`,[['binary',['Object right']]],'visitBinaryExpr() → evaluate(expr.right)');
+    const r=ev(n.r);visit(n);const res={'+':l+r,'-':l-r,'*':l*r,'/':l/r}[n.op];
+    snap(`Back at ${A(n)} to read <code>operator.type</code>: <code>${fmt(l)} ${n.op} ${fmt(r)} = ${fmt(res)}</code>. Return it to the caller.`,[['binary',['switch (expr.operator.type)',CASE[n.op]]]],'visitBinaryExpr() → return');
+    cs.pop();return res};
+  const res=ev(root);const R={hops,dist,reads};
+  cur=-1;snap(`Tree walk done: <code>${fmt(res)}</code>. That took ${reads} object reads and ${hops} jumps between addresses, ${dist} bytes apart in total. Any jump can miss the CPU cache.`,[['eval',['expr.accept']]],'evaluate(root) returned');
+  const stack=[];let read=0;
+  snap(`The clox compiler flattens the same tree into ${nb} bytes in one block, plus ${pool.length} constant${pool.length>1?'s':''} in the pool. ${nodes.some(n=>n.t==='grp')?'The Grouping object disappears: parentheses only change the order of the bytes.':'Operands come before their operator, ready for a stack machine.'}`,[['chunk',['uint8_t *code','ValueArray constants']]],'compile() → chunk.code, chunk.constants',{ph:1});
+  code.forEach(([op,a],ip)=>{
+    let note,c;read+=op==='OP_CONSTANT'?2:1;
+    if(op==='OP_CONSTANT'){stack.push(pool[a]);note=`ip at byte ${offs[ip]}: <code>OP_CONSTANT ${a}</code>. Read the next byte, look up <code>pool[${a}]</code> = <code>${fmt(pool[a])}</code>, push it.`;c=[['run',['READ_CONSTANT()','case OP_CONSTANT','push(constant)']]]}
+    else if(op==='OP_NEGATE'){const v=stack.pop();stack.push(-v);note=`ip at byte ${offs[ip]}: <code>OP_NEGATE</code>. Pop <code>${fmt(v)}</code>, push <code>${fmt(-v)}</code>.`;c=[['run',['case OP_NEGATE','push(-pop())']]]}
+    else if(op==='OP_RETURN'){note=`<code>OP_RETURN</code>: print <code>${fmt(stack[stack.length-1])}</code>. The VM read ${nb} bytes, each right after the previous one. The tree walk made ${R.hops} jumps.`;c=[['run',['case OP_RETURN','printValue(pop())']]]}
+    else{const b=stack.pop(),x=stack.pop(),s=Object.keys(OPS).find(k=>OPS[k]===op),r={'+':x+b,'-':x-b,'*':x*b,'/':x/b}[s];stack.push(r);
+      note=`ip at byte ${offs[ip]}: <code>${op}</code>. Pop <code>${fmt(b)}</code> and <code>${fmt(x)}</code>, push <code>${fmt(r)}</code>.`;c=[['binop',['case '+op,'double b','double a','push(a op b)']]]}
+    snap(note,c,`run() → READ_BYTE() → ${op}`,{ph:1,ip,stack:[...stack],read,hops:R.hops,dist:R.dist});
+  });
+  stage=(f,p)=>{
+    $('cHeap').classList.toggle('hl',f.ph===0);$('cBytes').classList.toggle('hl',f.ph===1);
+    $('cHeap').classList.toggle('dim',f.ph===1);$('cBytes').classList.toggle('dim',f.ph===0);
+    $('heapSub').textContent=`jumps ${f.hops} · bytes jumped ${f.dist}`;
+    $('heap').innerHTML=heap.map((n,j)=>{const a=hex(BASE+j*STEP,3);
+      if(!n)return `<div class="hc"><i>${a}</i></div>`;
+      if(n.t==='obj')return `<div class="hc obj" title="another object"><i>${a}</i>${n.name}</div>`;
+      const lab=n.t==='lit'?fmt(n.v):n.t==='bin'?n.op:n.t==='grp'?'( )':'neg';
+      return `<div class="hc ${n.t==='lit'?'lit':'node'}${f.seen.includes(j)?' seen':''}${f.cur===j?' cur':''}"><i>${a}</i>${esc(lab)}</div>`}).join('');
+    const ci=f.ip;
+    $('bytesSub').textContent=f.ph===0?`${nb} bytes, built by the compiler. Used in step 2.`:`bytes read ${f.read||0} of ${nb} · ip only moves forward`;
+    $('bytes').innerHTML=bytes.map((b,j)=>`<div class="by${b.op?' op':''}${f.ph===1&&b.ins<ci?' read':''}${b.ins===ci?' cur':''}" title="${esc(code[b.ins][0])}"><i>${j}</i>${hex(b.v)}</div>`).join('');
+    $('pool').innerHTML=pool.map((v,j)=>`<span class="pc">[${j}] ${fmt(v)}</span>`).join('');
+    $('stackH').textContent=f.ph===0?'Java call stack':'VM value stack';
+    $('stackSub').textContent=f.ph===0?'one frame per node being visited':'values pushed by the bytecode';
+    const L=f.ph===0?f.cs:f.stack.map(fmt);
+    $('stack').innerHTML=L.length?L.map((s,j)=>`<div class="sc${j===L.length-1?' top':''}${p&&j>=(f.ph===0?p.cs:p.stack).length?' new':''}">${esc(s)}</div>`).join(''):'<p class="empty">empty</p>';
+  };
+  return F;
+};
+let F=[],k=0,prev=null,timer=null,full=false;
+const fold=(L,nd)=>{
+  const on=L.map(l=>nd.some(x=>l.includes(x))),keep=L.map((_,j)=>full||j===0||j===L.length-1||on[j]||on[j-1]||on[j+1]);
+  let out='',j=0;
+  while(j<L.length){
+    if(keep[j]){out+=`<span${on[j]?' class="on"':''}>${esc(L[j])||' '}</span>`;j++;continue}
+    let e=j;while(e<L.length&&!keep[e])e++;
+    out+=e-j===1?`<span>${esc(L[j])||' '}</span>`:`<span class="fold">  ⋯ ${e-j} lines</span>`;j=e;
+  }
+  return out;
+};
+const render=()=>{
+  const f=F[k],p=prev!==null&&prev===k-1?F[k-1]:null;
+  [...$('phase').children].forEach((d,j)=>d.classList.toggle('on',f.ph===j));
+  stage(f,p);
+  $('note').innerHTML=f.note;
+  $('chain').textContent=f.chain||'';
+  $('snips').innerHTML=(f.c||[]).map(([id,nd])=>{const n=SN[id];
+    return `<div class="snip"><header><span>${esc(n.f)}</span><span class="org${n.o===REPO?'':' book'}">${esc(n.o)}</span></header><pre>${fold(n.t.split('\n'),nd)}</pre>${n.cap?`<p class="cap">${esc(n.cap)}</p>`:''}</div>`}).join('');
+  $('scr').max=F.length-1;$('scr').value=k;
+  $('count').textContent=`Step ${k+1} of ${F.length}`;
+  $('play').textContent=timer?'Pause':(k===F.length-1?'Replay':'Play');
+  prev=k;
+};
+const go=n=>{k=Math.max(0,Math.min(F.length-1,n));render()};
+const stop=()=>{clearInterval(timer);timer=null};
+const play=()=>{if(timer){stop();render();return}if(k===F.length-1){prev=null;go(0)}
+  timer=setInterval(()=>{if(k>=F.length-1){stop();render();return}go(k+1)},1700);render()};
+const load=src=>{
+  try{F=build(src);$('err').textContent='';stop();prev=null;go(0)}
+  catch(e){$('err').textContent=e.message}
+};
+$('presets').innerHTML=PRESETS.map(([l,v],j)=>`<button type="button" data-j="${j}">${esc(l)}</button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const v=PRESETS[+b.dataset.j][1];$('src').value=v;load(v)}});
+$('f').addEventListener('submit',e=>{e.preventDefault();load($('src').value)});
+$('step').addEventListener('click',()=>{stop();go(k+1)});
+$('back').addEventListener('click',()=>{stop();prev=null;go(k-1)});
+$('reset').addEventListener('click',()=>{stop();prev=null;go(0)});
+$('play').addEventListener('click',play);
+$('full').addEventListener('change',e=>{full=e.target.checked;prev=null;render()});
+$('scr').addEventListener('input',e=>{stop();prev=null;go(+e.target.value)});
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+  if(e.key==='ArrowRight'){stop();go(k+1)}else if(e.key==='ArrowLeft'){stop();prev=null;go(k-1)}});
+load($('src').value);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Literals to Bytecode</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, precise and calm
+   IDEA a scientific plate of the clox chunk: source strip above, the chunk's two arrays and the VM stack as labelled specimens
+   PICTURE token strip feeding three live columns (constant pool, code, stack), stepping through compile then run
+   COLOUR Rose Pine: Dawn by day, Main by night; love for constants, pine/foam for code, iris for focus
+   TYPE Literata for prose and titles, JetBrains Mono for tokens and bytes
+   LAYOUT title and controls across the top, tokens strip, three equal columns, narration beneath; phone stacks columns */
+:root{color-scheme:light dark;--bg:light-dark(#faf4ed,#191724);--ink:light-dark(#575279,#e0def4);--mute:light-dark(#797593,#908caa);--rule:light-dark(#dfdad9,#403d52);--panel:light-dark(#fffaf3,#1f1d2e);--red:light-dark(#b4637a,#eb6f92);--blue:light-dark(#286983,#9ccfd8);--gold:light-dark(#ea9d34,#f6c177);--iris:light-dark(#907aa9,#c4a7e7);--redt:color-mix(in srgb,var(--red) 14%,var(--bg));--bluet:color-mix(in srgb,var(--blue) 14%,var(--bg))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.series{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin:0 0 14px;color:var(--mute)}
+.series a{color:var(--mute);text-decoration:none;border-bottom:1px solid transparent}
+.series a:hover{border-color:var(--mute)}
+.series a.cur{color:var(--ink);font-weight:600}
+.band{max-width:1760px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0 0 20px;max-width:66ch;color:var(--mute)}
+.mono,code,input,.tok,.row,.byte,.cell{font-family:"JetBrains Mono",ui-monospace,monospace}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=text]{font-size:16px;padding:10px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink);width:min(260px,100%)}
+button{font:600 15px/1 Literata,Georgia,serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--iris);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.presets button{font:400 14px "JetBrains Mono",monospace;min-height:36px;padding:0 10px;color:var(--mute)}
+.err{color:var(--red);min-height:1.4em;margin:6px 0 0}
+.phase{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:18px 0 12px}
+.phase div{padding:8px 12px;border-radius:4px;background:var(--panel);color:var(--mute);font-weight:600;transition:background .3s,color .3s}
+.phase div.on{background:var(--ink);color:var(--bg)}
+.toks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:14px;border:1px solid var(--rule);border-radius:8px}
+.toks .lbl{color:var(--mute);margin-right:6px;font-size:14px}
+.tok{padding:6px 10px;border-radius:4px;border:1px solid var(--rule);font-size:15px;transition:opacity .3s,background .3s}
+.tok small{display:block;font-size:11px;color:var(--mute)}
+.tok.done{opacity:.35}
+.tok.cur{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tok.cur small{color:var(--bg)}
+.held{margin-left:auto;font-size:14px;color:var(--mute)}
+.held b{color:var(--ink);font-family:"JetBrains Mono",monospace}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.col{border:1px solid var(--rule);border-radius:8px;padding:14px;min-height:280px;display:flex;flex-direction:column;transition:box-shadow .3s}
+.col.hl{box-shadow:0 0 0 2px var(--ink)}
+.col h2{font-size:17px;margin:0;font-weight:600}
+.col .sub{font-size:13px;color:var(--mute);margin:0 0 10px}
+.pool .cell{display:flex;gap:10px;align-items:baseline;padding:8px 10px;margin-bottom:6px;border-radius:4px;background:var(--redt);color:var(--red);font-size:16px}
+.cell i{font-style:normal;color:var(--mute);font-size:13px}
+.code .row{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;gap:8px;padding:7px 10px;margin-bottom:4px;border-radius:4px;background:var(--bluet);color:var(--blue);font-size:14px}
+.row .off{color:var(--mute)}
+.row .val{color:var(--red)}
+.row.ip{outline:2px solid var(--blue)}
+.bytes{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto;padding-top:10px;border-top:1px dashed var(--rule)}
+.bytes span.k{font-size:13px;color:var(--mute);width:100%}
+.byte{font-size:13px;padding:3px 6px;border-radius:3px;background:var(--bluet);color:var(--blue)}
+.byte.op{background:var(--blue);color:var(--bg)}
+.stack .list{display:flex;flex-direction:column-reverse;gap:6px;flex:1;justify-content:flex-start}
+.stack .cell{padding:10px;border-radius:4px;border:1px solid var(--ink);text-align:center;font-size:17px}
+.stack .cell.res{background:var(--ink);color:var(--bg)}
+.empty{color:var(--mute);font-size:14px;font-style:italic}
+.new{animation:pop .45s ease-out}
+@keyframes pop{from{transform:translateY(-10px);opacity:0}to{transform:none;opacity:1}}
+.note{font-size:clamp(17px,2vw,20px);line-height:1.45;margin:18px 0 8px;min-height:3em;max-width:80ch}
+.note code{font-size:.9em;background:var(--panel);padding:1px 5px;border-radius:3px}
+.scrub{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.scrub input{flex:1;accent-color:var(--ink);min-width:160px;height:44px}
+.scrub .count{font-size:14px;color:var(--mute);white-space:nowrap}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px;border-top:1px solid var(--rule)}
+.keys h3{font-size:17px;margin:0 0 4px}
+.keys p{margin:0;color:var(--mute)}
+.work{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+#snips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:10px;align-items:start}
+@media(min-width:1100px){.work{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.srcp{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}}
+.srcp{border:1px solid var(--rule);border-radius:8px;padding:14px;background:var(--panel)}
+.srcp h2{font-size:17px;margin:0 0 2px;font-weight:600}
+.chain{font:13px/1.5 "JetBrains Mono",monospace;color:var(--mute);margin:0 0 10px;overflow-wrap:anywhere}
+.snip{border:1px solid var(--rule);border-radius:6px;background:var(--bg);overflow:hidden}
+.snip header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:6px 10px;border-bottom:1px solid var(--rule);font:13px "JetBrains Mono",monospace}
+.snip .org{font:12px Literata,Georgia,serif;padding:1px 7px;border-radius:10px;background:var(--bluet);color:var(--blue);white-space:nowrap}
+.snip .org.book{background:var(--redt);color:var(--red)}
+.snip pre{margin:0;padding:6px 0;font:12.5px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.snip pre span{display:block;padding:0 10px;white-space:pre;border-left:3px solid transparent}
+.snip pre span.fold{color:var(--mute);font-style:italic}
+.srcp .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.srcp label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
+.snip pre span.on{background:color-mix(in srgb,var(--ink) 9%,transparent);border-left-color:var(--ink);font-weight:600}
+.snip .cap{margin:0;padding:6px 10px;border-top:1px dashed var(--rule);font-size:13px;color:var(--mute)}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.code{grid-column:1/-1;grid-row:1}}
+@media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr)}.code{grid-row:auto}.col{min-height:0}.held{margin-left:0;width:100%}}
+:is(code,pre,input,textarea,.mono,.chain,.snip,.tok,.row,.byte,.cell,.sl,.st,.bt,.hc,.by,.sc,.pc,.stat,.freed,.presets button,.held b){font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+@media(prefers-reduced-motion:reduce){.new{animation:none}*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="band">
+<nav class="series" aria-label="Chapter 14 pages"><a href="https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea">1. Why bytecode</a><a href="https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj">2. Growing a chunk</a><a href="https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us">3. Disassembler</a><a href="https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs" class="cur" aria-current="page">4. Constants</a></nav>
+<h1>How <code>4 + 5;</code> becomes a chunk</h1>
+<p class="lede">The compiler copies each number literal into the chunk's constant pool and emits <code>OP_CONSTANT index</code>. The result is computed only when the VM runs. Step through it or type your own expression.</p>
+
+<form class="ctl" id="f">
+  <input type="text" id="src" value="4 + 5;" aria-label="Expression" autocomplete="off" spellcheck="false">
+  <button type="submit">Compile</button>
+</form>
+<div class="presets" id="presets"></div>
+<p class="err" id="err" role="status"></p>
+
+<div class="phase"><div id="ph0">Compile time: fill the chunk</div><div id="ph1">Run time: VM executes the chunk</div></div>
+
+<div class="work"><div>
+<div class="toks" id="toks"></div>
+
+<div class="stage">
+  <section class="col pool" id="cPool"><h2>Constant pool</h2><p class="sub">chunk.constants: values from the source text</p><div id="pool"></div></section>
+  <section class="col code" id="cCode"><h2>Code</h2><p class="sub">chunk.code, shown as the disassembler prints it</p><div id="code"></div><div class="bytes" id="bytes"></div></section>
+  <section class="col stack" id="cStack"><h2>VM stack</h2><p class="sub">runtime values (chapter 15)</p><div class="list" id="stack"></div></section>
+</div>
+
+<p class="note" id="note" aria-live="polite"></p>
+<div class="scrub">
+<button type="button" id="back">Back</button>
+<button type="button" id="play" class="pri">Play</button>
+<button type="button" id="step">Step</button>
+<button type="button" id="reset">Reset</button>
+<input type="range" id="scr" min="0" max="0" value="0" aria-label="Step"><span class="count" id="count"></span></div>
+</div>
+<aside class="srcp" aria-live="polite"><div class="hd"><h2>The C code doing this step</h2><label><input type="checkbox" id="full"> Full functions</label></div><p class="chain" id="chain"></p><div id="snips"></div></aside>
+</div>
+</main>
+
+<section class="band keys">
+  <div><h3>Pool holds values, code holds indices</h3><p>Change <code>4</code> to <code>40</code> and only the pool changes. The code bytes stay <code>00 00 00 01 01 06</code>.</p></div>
+  <div><h3>Operators wait for their operands</h3><p>The stack VM needs both values pushed before it adds, so <code>OP_ADD</code> is emitted after the right operand.</p></div>
+  <div><h3>The answer is never stored</h3><p>The sum shows up only on the stack at run time. Nothing in the chunk contains it.</p></div>
+</section>
+
+<script>
+{
+const OPS={'+':'OP_ADD','-':'OP_SUBTRACT','*':'OP_MULTIPLY','/':'OP_DIVIDE'};
+const BYTE={OP_CONSTANT:0,OP_ADD:1,OP_SUBTRACT:2,OP_MULTIPLY:3,OP_DIVIDE:4,OP_NEGATE:5,OP_RETURN:6};
+const PREC={'+':1,'-':1,'*':2,'/':2};
+const PRESETS=['4 + 5;','1 + 2;','1 + 2 * 3;','(1 + 2) * 3;','-1.5 + 4 / 2;','10 - 4 - 3;'];
+const R='your repo',B='book, not written yet';
+const SN={
+compile:{f:'compiler.c',o:B,ch:'ch 17',t:`bool compile(const char* source, Chunk* chunk) {
+  initScanner(source);
+  compilingChunk = chunk;
+  advance();
+  expression();
+  consume(TOKEN_EOF, "Expect end of expression.");
+  endCompiler();
+  return !parser.hadError;
+}`,cap:'In ch 17 an expression ends at EOF. The ";" arrives with statements in ch 21.'},
+initChunk:{f:'src/chunk.c',o:R,t:`void initChunk(Chunk *chunk) {
+  chunk->count = 0;
+  chunk->capacity = 0;
+  chunk->code = NULL;
+  chunk->lines = NULL;
+  initValueArray(&chunk->constants);
+}`},
+number:{f:'compiler.c',o:B,ch:'ch 17',t:`static void number() {
+  double value = strtod(parser.previous.start, NULL);
+  emitConstant(value);
+}`,cap:'strtod turns the lexeme text into a double. This is the only time that conversion happens.'},
+makeConstant:{f:'compiler.c',o:B,ch:'ch 17',t:`static uint8_t makeConstant(Value value) {
+  int constant = addConstant(currentChunk(), value);
+  if (constant > UINT8_MAX) {
+    error("Too many constants in one chunk.");
+    return 0;
+  }
+  return (uint8_t)constant;
+}`,cap:'The index must fit in one byte, so a chunk holds at most 256 constants.'},
+addConstant:{f:'src/chunk.c',o:R,t:`int addConstant(Chunk *chunk, Value value) {
+  writeValueArray(&chunk->constants, value);
+  return chunk->constants.count - 1;
+}`},
+writeValueArray:{f:'src/value.c',o:R,t:`void writeValueArray(ValueArray *array, Value value) {
+  if (array->capacity < array->count + 1) {
+    int oldCapacity = array->capacity;
+    array->capacity = GROW_CAPACITY(oldCapacity);
+    array->values =
+        GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+  }
+
+  array->values[array->count] = value;
+  array->count++;
+}`},
+emitConstant:{f:'compiler.c',o:B,ch:'ch 17',t:`static void emitConstant(Value value) {
+  emitBytes(OP_CONSTANT, makeConstant(value));
+}
+
+static void emitBytes(uint8_t byte1, uint8_t byte2) {
+  emitByte(byte1);
+  emitByte(byte2);
+}
+
+static void emitByte(uint8_t byte) {
+  writeChunk(currentChunk(), byte, parser.previous.line);
+}`},
+writeChunk:{f:'src/chunk.c',o:R,t:`void writeChunk(Chunk *chunk, uint8_t byte, int line) {
+  if (chunk->capacity < chunk->count + 1) {
+    int oldCapacity = chunk->capacity;
+    chunk->capacity = GROW_CAPACITY(oldCapacity);
+    chunk->code =
+        GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
+    chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
+  }
+  chunk->code[chunk->count] = byte;
+  chunk->lines[chunk->count] = line;
+  chunk->count++;
+}`},
+grouping:{f:'compiler.c',o:B,ch:'ch 17',t:`static void grouping() {
+  expression();
+  consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression.");
+}`,cap:'Grouping emits no bytes of its own. It only changes the order the inner code is compiled in.'},
+unary:{f:'compiler.c',o:B,ch:'ch 17',t:`static void unary() {
+  TokenType operatorType = parser.previous.type;
+
+  // Compile the operand.
+  parsePrecedence(PREC_UNARY);
+
+  // Emit the operator instruction.
+  switch (operatorType) {
+    case TOKEN_MINUS: emitByte(OP_NEGATE); break;
+    default: return; // Unreachable.
+  }
+}`},
+parsePrecedence:{f:'compiler.c',o:B,ch:'ch 17',t:`static void parsePrecedence(Precedence precedence) {
+  advance();
+  ParseFn prefixRule = getRule(parser.previous.type)->prefix;
+  if (prefixRule == NULL) {
+    error("Expect expression.");
+    return;
+  }
+  prefixRule();
+
+  while (precedence <= getRule(parser.current.type)->precedence) {
+    advance();
+    ParseFn infixRule = getRule(parser.previous.type)->infix;
+    infixRule();
+  }
+}`,cap:'The loop keeps taking infix operators while they bind at least as tightly as the current level.'},
+binary:{f:'compiler.c',o:B,ch:'ch 17',t:`static void binary() {
+  TokenType operatorType = parser.previous.type;
+  ParseRule* rule = getRule(operatorType);
+  parsePrecedence((Precedence)(rule->precedence + 1));
+
+  switch (operatorType) {
+    case TOKEN_PLUS:  emitByte(OP_ADD); break;
+    case TOKEN_MINUS: emitByte(OP_SUBTRACT); break;
+    case TOKEN_STAR:  emitByte(OP_MULTIPLY); break;
+    case TOKEN_SLASH: emitByte(OP_DIVIDE); break;
+    default: return; // Unreachable.
+  }
+}`,cap:'precedence + 1 makes operators left-associative: 10 - 4 - 3 is (10 - 4) - 3.'},
+endCompiler:{f:'compiler.c',o:B,ch:'ch 17',t:`static void endCompiler() {
+  emitReturn();
+}
+
+static void emitReturn() {
+  emitByte(OP_RETURN);
+}`},
+interpret:{f:'src/vm.c',o:R,t:`InterpretResult interpret(Chunk *chunk) {
+  vm.chunk = chunk;
+  vm.ip = vm.chunk->code;
+  return run();
+}`},
+run:{f:'src/vm.c',o:R,t:`static InterpretResult run() {
+#define READ_BYTE() (*vm.ip++)
+#define READ_CONSTANT() (vm.chunk->constants.values[READ_BYTE()])
+
+  for (;;) {
+    uint8_t instruction;
+    switch (instruction = READ_BYTE()) {
+    case OP_CONSTANT: {
+      Value constant = READ_CONSTANT();
+      push(constant);
+      break;
+    }
+    case OP_NEGATE:
+      push(-pop());
+      break;
+    case OP_RETURN: {
+      printValue(pop());
+      printf("\\n");
+      return INTERPRET_OK;
+    }
+    }
+  }
+}`,cap:'Trimmed: the DEBUG_TRACE_EXECUTION block and #undefs are left out.'},
+push:{f:'src/vm.c',o:R,t:`void push(Value value) {
+  *vm.stackTop = value;
+  vm.stackTop++;
+}
+
+Value pop() {
+  vm.stackTop--;
+  return *vm.stackTop;
+}`},
+binop:{f:'vm.c, inside run()',o:B,ch:'ch 15',t:`#define BINARY_OP(op) \\
+    do { \\
+      double b = pop(); \\
+      double a = pop(); \\
+      push(a op b); \\
+    } while (false)
+
+    case OP_ADD:      BINARY_OP(+); break;
+    case OP_SUBTRACT: BINARY_OP(-); break;
+    case OP_MULTIPLY: BINARY_OP(*); break;
+    case OP_DIVIDE:   BINARY_OP(/); break;`,cap:'b is popped first: it was pushed last, so it is the right operand.'}
+};
+const TK={'+':'TOKEN_PLUS','-':'TOKEN_MINUS','*':'TOKEN_STAR','/':'TOKEN_SLASH'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=v=>String(+(+v).toPrecision(6));
+const hex=n=>n.toString(16).padStart(2,'0');
+
+const scan=src=>{
+  const re=/\s*(?:(\d+(?:\.\d+)?)|([-+*\/();]))/y,out=[];let m;
+  re.lastIndex=0;
+  while(re.lastIndex<src.length){
+    const at=re.lastIndex;
+    if(!/\S/.test(src.slice(at)))break;
+    if(!(m=re.exec(src)))throw new Error('Unexpected character "'+src.slice(at).trim()[0]+'". Use numbers, + - * / and parentheses.');
+    out.push(m[1]!==undefined?{k:'num',v:m[1]}:{k:m[2],v:m[2]});
+  }
+  if(!out.length||out[out.length-1].k!==';')out.push({k:';',v:';'});
+  out.push({k:'eof',v:''});
+  return out;
+};
+
+const build=src=>{
+  const toks=scan(src),F=[],pool=[],code=[],held=[];let i=0;
+  const snap=(note,hl,x={})=>F.push(Object.assign({ph:0,i,pool:[...pool],code:code.map(c=>[...c]),held:[...held],stack:[],ip:-1,note,hl},x));
+  const want=(k,msg)=>{if(toks[i].k!==k)throw new Error(msg)};
+  snap('The chunk starts empty. The compiler reads one token at a time and writes into the chunk as it goes, in a single pass.',null,{c:[['compile',['compilingChunk','advance()']],['initChunk',['count = 0','initValueArray']]],chain:'main → compile() → advance()'});
+  const expr=p=>{
+    const t=toks[i];
+    if(t.k==='num'){
+      const v=+t.v;pool.push(v);const ix=pool.length-1;
+      snap(`NUMBER token <code>"${esc(t.v)}"</code> is text. Convert it to the double <code>${fmt(v)}</code> and append it to the pool at index <code>${ix}</code>.`,'pool',{c:[['number',['strtod']],['makeConstant',['addConstant(']],['addConstant',['writeValueArray','count - 1']],['writeValueArray',['values[array->count]','count++']]],chain:'number() → emitConstant() → makeConstant() → addConstant() → writeValueArray()'});
+      code.push(['OP_CONSTANT',ix]);
+      snap(`Emit <code>OP_CONSTANT ${ix}</code>: two bytes, the opcode and the pool index. The value itself is not in the code.`,'code',{c:[['emitConstant',['emitBytes(OP_CONSTANT','emitByte(byte','writeChunk(']],['writeChunk',['code[chunk->count]','count++']]],chain:'emitConstant() → emitBytes() → emitByte() ×2 → writeChunk() ×2'});
+      i++;
+    }else if(t.k==='('){
+      snap('<code>(</code> starts a group. Compile what is inside before anything outside it.',null,{c:[['grouping',['expression()']]],chain:'parsePrecedence() → grouping() → expression()'});
+      i++;expr(0);want(')','Missing ")".');
+      snap('<code>)</code> closes the group. Its value will be on the stack at run time.',null,{c:[['grouping',['consume(']]],chain:'grouping() → consume(TOKEN_RIGHT_PAREN)'});i++;
+    }else if(t.k==='-'){
+      held.push('neg');snap('Unary minus. Compile the operand first, then emit <code>OP_NEGATE</code>.','held',{c:[['unary',['operatorType = ','parsePrecedence(PREC_UNARY)']]],chain:'parsePrecedence() → unary() → parsePrecedence(PREC_UNARY)'});i++;
+      expr(3);held.pop();code.push(['OP_NEGATE']);
+      snap('Operand done. Emit <code>OP_NEGATE</code>.','code',{c:[['unary',['case TOKEN_MINUS']],['writeChunk',['code[chunk->count]']]],chain:'unary() → emitByte(OP_NEGATE) → writeChunk()'});
+    }else throw new Error(t.k==='eof'||t.k===';'?'Expression ends too early.':'Unexpected "'+t.v+'".');
+    while(PREC[toks[i].k]>p){
+      const op=toks[i].k;held.push(op);
+      snap(`<code>${esc(op)}</code> is an infix operator. Hold it back: the VM needs both operands on the stack first, so <code>${OPS[op]}</code> is emitted after the right operand.`,'held',{c:[['parsePrecedence',['while (precedence','infixRule = ','infixRule()']],['binary',['operatorType = ','rule->precedence + 1']]],chain:'parsePrecedence() loop → binary() → parsePrecedence(prec + 1)'});
+      i++;expr(PREC[op]);held.pop();code.push([OPS[op]]);
+      snap(`Right operand compiled. Emit the held <code>${OPS[op]}</code>.`,'code',{c:[['binary',['case '+TK[op]]],['writeChunk',['code[chunk->count]']]],chain:`binary() → emitByte(${OPS[op]}) → writeChunk()`});
+    }
+  };
+  expr(0);
+  want(';','Expected ";" after the expression.');
+  code.push(['OP_RETURN']);
+  snap('<code>;</code> ends the statement. Emit <code>OP_RETURN</code>. The chunk is finished. The result appears nowhere in it.','code',{c:[['compile',['consume(TOKEN_EOF','endCompiler()']],['endCompiler',['emitByte(OP_RETURN)']]],chain:'compile() → endCompiler() → emitReturn() → emitByte(OP_RETURN)'});
+  i++;
+  const stack=[];
+  snap('Compilation is over. The VM now walks the code from offset 0. Source text and tokens are no longer needed.',null,{ph:1,i:-1,c:[['interpret',['vm.chunk = chunk','vm.ip = ','run()']]],chain:'main → interpret(&chunk) → run()'});
+  code.forEach(([op,a],ip)=>{
+    let note,res=false,c,chain;
+    if(op==='OP_CONSTANT'){stack.push(pool[a]);note=`<code>OP_CONSTANT ${a}</code>: read <code>pool[${a}]</code> = <code>${fmt(pool[a])}</code> and push it.`;c=[['run',['READ_CONSTANT()','case OP_CONSTANT','Value constant','push(constant)']],['push',['*vm.stackTop = value','stackTop++;']]];chain=`run() → READ_BYTE() → READ_CONSTANT() → push(${fmt(pool[a])})`}
+    else if(op==='OP_NEGATE'){const v=stack.pop();stack.push(-v);note=`<code>OP_NEGATE</code>: pop <code>${fmt(v)}</code>, push <code>${fmt(-v)}</code>.`;c=[['run',['case OP_NEGATE','push(-pop())']]];chain='run() → pop() → push(-value)'}
+    else if(op==='OP_RETURN'){res=true;note=`<code>OP_RETURN</code>: pop and print <code>${fmt(stack[stack.length-1])}</code>. This value was not in the source or the chunk. It exists only at run time.`;c=[['run',['case OP_RETURN','printValue(pop())','INTERPRET_OK']]];chain='run() → pop() → printValue()'}
+    else{const b=stack.pop(),x=stack.pop(),s={OP_ADD:'+',OP_SUBTRACT:'-',OP_MULTIPLY:'*',OP_DIVIDE:'/'}[op];
+      const r={'+':x+b,'-':x-b,'*':x*b,'/':x/b}[s];stack.push(r);
+      note=`<code>${op}</code>: pop <code>${fmt(b)}</code> and <code>${fmt(x)}</code>, push <code>${fmt(x)} ${s} ${fmt(b)} = ${fmt(r)}</code>.`;c=[['binop',['case '+op,'double b','double a','push(a op b)']]];chain=`run() → BINARY_OP(${s}) → pop() ×2 → push()`}
+    snap(note,'stack',{ph:1,i:-1,ip,stack:[...stack],res,c,chain});
+  });
+  return {toks,F};
+};
+
+let T=[],F=[],k=0,prev=null,timer=null;
+
+const fold=(L,nd)=>{
+  const on=L.map(l=>nd.some(x=>l.includes(x))),keep=L.map((_,j)=>full||j===0||j===L.length-1||on[j]||on[j-1]||on[j+1]);
+  let out='',j=0;
+  while(j<L.length){
+    if(keep[j]){out+=`<span${on[j]?' class="on"':''}>${esc(L[j])||' '}</span>`;j++;continue}
+    let e=j;while(e<L.length&&!keep[e])e++;
+    out+=e-j===1?`<span>${esc(L[j])||' '}</span>`:`<span class="fold">  ⋯ ${e-j} lines</span>`;j=e;
+  }
+  return out;
+};
+let full=false;
+const render=()=>{
+  const f=F[k],p=prev&&k>=1&&prev===k-1?F[k-1]:null;
+  const isNew=(n,old)=>p&&n>=old?' new':'';
+  $('ph0').classList.toggle('on',f.ph===0);$('ph1').classList.toggle('on',f.ph===1);
+  $('toks').innerHTML='<span class="lbl">Tokens</span>'+T.filter(t=>t.k!=='eof').map((t,j)=>
+    `<span class="tok${f.ph===1||j<f.i?' done':''}${j===f.i?' cur':''}"><small>${t.k==='num'?'NUMBER':esc(t.k==='('?'LEFT_PAREN':t.k===')'?'RIGHT_PAREN':t.k===';'?'SEMICOLON':{'+':'PLUS','-':'MINUS','*':'STAR','/':'SLASH'}[t.k])}</small>${esc(t.v)}</span>`).join('')
+    +`<span class="held">Held operators: <b>${f.held.length?f.held.map(h=>h==='neg'?'unary -':esc(h)).join(' '):'none'}</b></span>`;
+  $('pool').innerHTML=f.pool.length?f.pool.map((v,j)=>`<div class="cell${isNew(j,p?p.pool.length:0)}"><i>[${j}]</i>${fmt(v)}</div>`).join(''):'<p class="empty">empty</p>';
+  let off=0;const offs=f.code.map(c=>{const o=off;off+=c.length;return o});
+  $('code').innerHTML=f.code.length?f.code.map(([op,a],j)=>`<div class="row${isNew(j,p?p.code.length:0)}${j===f.ip?' ip':''}"><span class="off">${String(offs[j]).padStart(4,'0')}</span><span>${op}${a!==undefined?' '+a:''}</span><span class="val">${a!==undefined?"'"+fmt(f.pool[a])+"'":''}</span></div>`).join(''):'<p class="empty">empty</p>';
+  $('bytes').innerHTML='<span class="k">Raw bytes in chunk.code</span>'+(f.code.length?f.code.map(([op,a])=>`<span class="byte op">${hex(BYTE[op])}</span>`+(a!==undefined?`<span class="byte">${hex(a)}</span>`:'')).join(''):'<span class="empty">none yet</span>');
+  $('stack').innerHTML=f.ph===0?'<p class="empty">The VM has not started. Nothing has been computed yet.</p>':
+    f.stack.length?f.stack.map((v,j)=>`<div class="cell${f.res&&j===f.stack.length-1?' res':''}${p&&p.stack.length<=j||p&&p.stack[j]!==v?' new':''}">${fmt(v)}</div>`).join(''):'<p class="empty">empty</p>';
+  ['Pool','Code','Stack'].forEach(n=>$('c'+n).classList.toggle('hl',f.hl===n.toLowerCase()));
+  $('note').innerHTML=f.note;
+  $('chain').textContent=f.chain||'';
+  $('snips').innerHTML=(f.c||[]).map(([id,needles])=>{const n=SN[id];
+    return `<div class="snip"><header><span>${esc(n.f)}</span><span class="org${n.o===B?' book':''}">${n.o===B?'book '+n.ch+', not written yet':'your repo'}</span></header><pre>${fold(n.t.split('\n'),needles)}</pre>${n.cap?`<p class="cap">${esc(n.cap)}</p>`:''}</div>`}).join('');
+  $('scr').max=F.length-1;$('scr').value=k;
+  $('count').textContent=`Step ${k+1} of ${F.length}`;
+  $('play').textContent=timer?'Pause':(k===F.length-1?'Replay':'Play');
+  prev=k;
+};
+
+const go=n=>{k=Math.max(0,Math.min(F.length-1,n));render()};
+const stop=()=>{clearInterval(timer);timer=null};
+const play=()=>{if(timer){stop();render();return}if(k===F.length-1)go(0);
+  timer=setInterval(()=>{if(k>=F.length-1){stop();render();return}go(k+1)},1700);render()};
+
+const load=src=>{
+  try{const r=build(src);T=r.toks;F=r.F;$('err').textContent='';stop();prev=null;go(0)}
+  catch(e){$('err').textContent=e.message}
+};
+
+$('presets').innerHTML=PRESETS.map(s=>`<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('src').value=b.dataset.s;load(b.dataset.s)}});
+$('f').addEventListener('submit',e=>{e.preventDefault();load($('src').value)});
+$('step').addEventListener('click',()=>{stop();go(k+1)});
+$('back').addEventListener('click',()=>{stop();prev=null;go(k-1)});
+$('reset').addEventListener('click',()=>{stop();prev=null;go(0)});
+$('play').addEventListener('click',play);
+$('full').addEventListener('change',e=>{full=e.target.checked;prev=null;render()});
+$('scr').addEventListener('input',e=>{stop();prev=null;go(+e.target.value)});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type==='text')return;
+  if(e.key==='ArrowRight'){stop();go(k+1)}else if(e.key==='ArrowLeft'){stop();prev=null;go(k-1)}});
+load($('src').value);
+}
+</script>
+</body>
+</html>
