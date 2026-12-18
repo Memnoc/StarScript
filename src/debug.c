@@ -8,7 +8,6 @@
 /*
  * The header here is to tell which chunk you
  * are looking at, it's handy.
- *
  * The odd part, the loop, is obtained by exploiting
  * the fact that disassembleInstruction returns the offsets
  * of the instruction it parses, making the need for
@@ -20,7 +19,6 @@ void disassembleChunk(Chunk *chunk, const char *name) {
     offset = disassembleInstruction(chunk, offset);
   }
 }
-
 
 /*
  * Print out the name of the OP code
