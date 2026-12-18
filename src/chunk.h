@@ -1,6 +1,5 @@
 #ifndef starscript_chunk_h
 #define starscript_chunk_h
-
 #include "common.h"
 #include "value.h"
 
@@ -15,12 +14,13 @@ typedef struct {
   int capacity;
   uint8_t *code;
   int *lines;
-  ValueArray constants;
+  ValueArray constants; // store constants
 } Chunk;
 
 void initChunk(Chunk *chunk); // a constructor of sort
 void freeChunk(Chunk *chunk);
 void writeChunk(Chunk *chunk, uint8_t byte, int line);
-int addConstant(Chunk *chunk, Value value);
+int addConstant(Chunk *chunk,
+                Value value); // helper to add new constants to chunk
 
 #endif

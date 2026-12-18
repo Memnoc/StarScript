@@ -3,14 +3,19 @@
 #include "memory.h"
 #include "value.h"
 
-// Init the array
+/* Inits the array
+ * Same implementation as chunks
+ */
 void initValueArray(ValueArray *array) {
   array->values = NULL;
   array->capacity = 0;
   array->count = 0;
 }
 
-// Adding value to the array
+/* Adds values to the array
+ * Adding values to the array here does not require
+ * operations like insertion or removal.
+ */
 void writeValueArray(ValueArray *array, Value value) {
   if (array->capacity < array->count + 1) {
     int oldCapacity = array->capacity;
@@ -23,7 +28,9 @@ void writeValueArray(ValueArray *array, Value value) {
   array->count++;
 }
 
-// Release all the memory used by the array
+/* Release all the memory used by the array
+ * operations like insertion or removal.
+ */
 void freeValueArray(ValueArray *array) {
   FREE_ARRAY(Value, array->values, array->capacity);
   initValueArray(array);

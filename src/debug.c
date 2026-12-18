@@ -21,6 +21,7 @@ void disassembleChunk(Chunk *chunk, const char *name) {
   }
 }
 
+
 /*
  * Print out the name of the OP code
  * pull out the constant index from the subsequent byte in the chunk
