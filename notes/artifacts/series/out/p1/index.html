@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tree Walk vs Bytecode</title>
+<meta name="claude:search" content="Interactive step-through comparing a tree-walk interpreter with bytecode: one arithmetic expression evaluated by walking heap objects, then run as a flat byte array by a stack VM. Animated heap, chunk and call-stack panels with the matching C and Java code beside each step. A Crafting Interpreters chapter 14 study page with a big-picture flowchart sidebar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -97,23 +98,73 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stat{font:13px/1.4 "JetBrains Mono",monospace;color:var(--mute);margin:0 0 10px}
 @media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#cHeap{grid-column:1/-1}}
 @media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr)}}
+/* Big-picture flowchart: vertical sidebar on wide screens, horizontal strip otherwise */
+.flow{grid-column:1/-1;border:1px solid var(--rule);border-radius:8px;padding:12px 14px;background:var(--panel)}
+.flow h2{font-size:17px;margin:0 0 2px;font-weight:600}
+.flow .fsub{font-size:13px;color:var(--mute);margin:0 0 8px}
+.flow svg{display:block;width:100%;height:auto;overflow:visible}
+.flow .fv{display:none;max-width:260px;margin:0 auto}
+.flow .fh{max-width:760px}
+.flow .fnow{font-size:14px;line-height:1.45;margin:8px 0 6px;min-height:3em}
+.flow .fnow b{color:var(--iris)}
+.flow .fleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute);margin:0}
+.flow .fleg i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1.5px solid var(--rule)}
+.flow .fleg i.l1{background:color-mix(in srgb,var(--iris) 22%,var(--bg));border-color:var(--iris)}
+.flow .fleg i.l2{border-color:var(--ink)}
+.flow .fleg i.l3{border-style:dashed}
+@media(min-width:1400px){
+  .work{grid-template-columns:250px minmax(0,1fr) minmax(0,1.1fr)}
+  .flow{grid-column:auto;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+  .flow .fv{display:block}.flow .fh{display:none}
+}
+.nd{cursor:pointer}
+.nd rect.b{fill:var(--bg);stroke:var(--rule);stroke-width:1.3;transition:fill .3s,stroke .3s}
+.nd rect.halo{fill:none;stroke:var(--iris);stroke-width:2;opacity:0}
+.nd text{font-variant-ligatures:none}
+.nd .t{font:600 12.5px Literata,Georgia,serif;fill:var(--ink)}
+.nd .s{font:10px "JetBrains Mono",monospace;fill:var(--mute)}
+.nd.later rect.b{stroke-dasharray:4 3}
+.nd.later .t{fill:var(--mute)}
+.nd.pg rect.b{stroke:var(--ink)}
+.nd.on rect.b{fill:color-mix(in srgb,var(--iris) 20%,var(--bg));stroke:var(--iris);stroke-width:2}
+.nd.on rect.halo{animation:halo 1.6s ease-out infinite}
+.nd:hover rect.b{stroke:var(--iris)}
+.nd:focus-visible{outline:none}.nd:focus-visible rect.b{stroke:var(--iris);stroke-width:2.5}
+.slot rect{fill:var(--panel);stroke:var(--rule);stroke-width:1;transition:fill .3s}
+.slot text{font:9.5px "JetBrains Mono",monospace;fill:var(--mute);text-anchor:middle}
+.slot.on rect{fill:var(--iris);stroke:var(--iris)}
+.slot.on text{fill:var(--bg);font-weight:600}
+.e{fill:none;stroke:var(--rule);stroke-width:1.4}
+.e.pg{stroke:var(--mute);stroke-dasharray:5 5;animation:march 1.4s linear infinite}
+.e.on{stroke:var(--iris);stroke-width:2.3;stroke-dasharray:6 5;animation:march .55s linear infinite}
+.fv .e{marker-end:url(#fah-v)}.fv .e.on{marker-end:url(#faho-v)}
+.fh .e{marker-end:url(#fah-h)}.fh .e.on{marker-end:url(#faho-h)}
+.ah{fill:var(--mute)}.aho{fill:var(--iris)}
+.dot{fill:var(--iris)}
+.elab{font:9.5px "JetBrains Mono",monospace;fill:var(--mute)}
+@keyframes march{to{stroke-dashoffset:-22}}
+@keyframes halo{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}
+.nd rect.halo{transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:reduce){.e.pg,.e.on,.nd.on rect.halo{animation:none}.dot{display:none}}
 :is(code,pre,input,textarea,.mono,.chain,.snip,.tok,.row,.byte,.cell,.sl,.st,.bt,.hc,.by,.sc,.pc,.stat,.freed,.presets button,.held b){font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
 @media(prefers-reduced-motion:reduce){.new{animation:none}*{transition:none!important}}
 </style>
 </head>
 <body>
 <main class="band">
-<nav class="series" aria-label="Chapter 14 pages"><a href="https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea" class="cur" aria-current="page">1. Why bytecode</a><a href="https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj">2. Growing a chunk</a><a href="https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us">3. Disassembler</a><a href="https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs">4. Constants</a></nav>
+<nav class="series" aria-label="Chapter 14 pages"><a href="https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea" class="cur" aria-current="page">1. Why bytecode</a><a href="https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj">2. Growing a chunk</a><a href="https://claude.ai/artifact/GzYwsq17QHmEPXYmkmFfw6">3. Constants & operands</a><a href="https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us">4. Disassembler</a><a href="https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs">5. Compile vs run time</a></nav>
 <h1>Why clox runs bytecode instead of walking a tree</h1>
 <p class="lede">jlox evaluated the AST: Java objects scattered across the heap, each reached by following a pointer. clox flattens the same expression into one byte array and reads it front to back. Run both on the same expression and watch where the memory reads go. Heap addresses are illustrative.</p>
-<form class="ctl" id="f">
+<div class="ctl" id="f">
   <input type="text" id="src" value="1 + 2 * 3" aria-label="Expression" autocomplete="off" spellcheck="false">
-  <button type="submit">Run</button>
-</form>
+  <button type="button" id="run">Run</button>
+</div>
 <div class="presets" id="presets"></div>
 <p class="err" id="err" role="status"></p>
 <div class="phase" id="phase"><div>1. jlox: walk the tree</div><div>2. clox: run the bytecode</div></div>
-<div class="work"><div>
+<div class="work">
+<aside class="flow" id="flow" aria-label="Big picture of chapter 14"><h2>Big picture</h2><p class="fsub">where this step sits in clox</p><div id="flowSvg"></div><p class="fnow" id="flowNow" aria-live="polite"></p><p class="fleg"><span><i class="l1"></i>running now</span><span><i class="l2"></i>this page</span><span><i class="l3"></i>later chapter</span><span>click a box to open its page</span></p></aside>
+<div>
 <div class="stage">
   <section class="col" id="cHeap"><h2>Heap (jlox)</h2><p class="stat" id="heapSub"></p><div class="heap" id="heap"></div></section>
   <section class="col" id="cBytes"><h2>Chunk (clox)</h2><p class="stat" id="bytesSub"></p><div class="bytes" id="bytes"></div><div class="pool" id="pool"></div></section>
@@ -330,6 +381,90 @@ const build=src=>{
   };
   return F;
 };
+const PAGE='p1',FURL={"p1": "https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea", "p2": "https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj", "p3": "https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us", "p4": "https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs", "p5": "https://claude.ai/artifact/GzYwsq17QHmEPXYmkmFfw6"};
+const FN={
+  src:{r:0,c:0,t:'Source',s:'-1.2;',d:'Your program as text. Nothing has run yet.',p:'p1'},
+  jlox:{r:0,c:1,t:'jlox',s:'tree-walk (old)',d:'jlox, chapters 4 to 13: parse into a tree of objects, then walk it. clox replaces this.',p:'p1',re:/\.java/},
+  compiler:{r:1,c:0,t:'Compiler',s:'ch 16-17',later:1,d:'Reads source, writes the chunk. Not written yet, so main.c does its job by hand.',p:'p4',re:/compiler\.c/},
+  hand:{r:1,c:1,t:'main.c',s:'you, by hand',d:'Stands in for the compiler today: addConstant() then writeChunk() for each byte.',p:'p5',re:/main\.c|common\.h/},
+  chunk:{r:2,c:0,t:'Chunk',slots:1,d:'The bytecode: code[] bytes, lines[] (one per byte), and the constants pool (a ValueArray).',p:'p2',re:/chunk\.[ch]|value\.[ch]/},
+  memory:{r:2,c:1,t:'memory.c',s:'grow · free',d:'GROW_ARRAY and FREE_ARRAY both call reallocate(), which grows, moves or frees every array.',p:'p2',re:/memory\.[ch]/},
+  disasm:{r:3,c:0,t:'debug.c',s:'disassembler',d:'Reads code[] back as text. Each opcode\'s format says how many bytes it spans.',p:'p3',re:/debug\.c/},
+  vm:{r:3,c:1,t:'vm.c',s:'runs the bytes',d:'Reads one opcode at a time, pushes and pops values on its stack (chapter 15).',p:'p4',re:/vm\.c/},
+  listing:{r:4,c:0,t:'Listing',s:'0000 OP_CONST…',d:'What disassembleChunk prints: offset, line, opcode name, operand.',p:'p3'},
+  result:{r:4,c:1,t:'Result',s:'-1.2',d:'A value that exists only at run time, on the VM stack. It is never stored in the chunk.',p:'p4'}
+};
+const FE=[['src','jlox'],['src','compiler'],['src','hand'],['compiler','chunk'],['hand','chunk'],['chunk','memory'],['chunk','disasm'],['chunk','vm'],['disasm','listing'],['vm','result']];
+const FPG={p1:['src','jlox','chunk','vm','result'],p2:['hand','chunk','memory'],p5:['src','hand','chunk','memory'],p3:['chunk','disasm','listing'],p4:['src','compiler','chunk','vm','result']}[PAGE]||[];
+const FW=110,FHt=52,FP=8,FG={v:{a:124,b:86},h:{a:128,b:68}};
+const fpos=(n,m)=>m==='v'?{x:FP+n.c*FG.v.a,y:FP+n.r*FG.v.b}:{x:FP+n.r*FG.h.a,y:FP+n.c*FG.h.b};
+const fpath=(a,b,m)=>{
+  const A=fpos(FN[a],m),B=fpos(FN[b],m),main=FN[b].r!==FN[a].r;
+  let x1,y1,x2,y2;
+  if(m==='v'){if(main){x1=A.x+FW/2;y1=A.y+FHt;x2=B.x+FW/2;y2=B.y-3}else{x1=A.x+FW;y1=A.y+FHt/2;x2=B.x-3;y2=B.y+FHt/2}}
+  else{if(main){x1=A.x+FW;y1=A.y+FHt/2;x2=B.x-3;y2=B.y+FHt/2}else{x1=A.x+FW/2;y1=A.y+FHt;x2=B.x+FW/2;y2=B.y-3}}
+  const vert=(m==='v')===main;
+  const k=vert?(y2-y1)/2:(x2-x1)/2;
+  return vert?`M${x1} ${y1} C${x1} ${y1+k} ${x2} ${y2-k} ${x2} ${y2}`:`M${x1} ${y1} C${x1+k} ${y1} ${x2-k} ${y2} ${x2} ${y2}`;
+};
+const fsvg=m=>{
+  const rows=5,cols=2;
+  const W=m==='v'?FP*2+(cols-1)*FG.v.a+FW:FP*2+(rows-1)*FG.h.a+FW,H=m==='v'?FP*2+(rows-1)*FG.v.b+FHt:FP*2+(cols-1)*FG.h.b+FHt;
+  const mk=(id,cl)=>`<marker id="${id}-${m}" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="${cl}" d="M0 0 L8 4 L0 8 z"/></marker>`;
+  let s=`<svg class="f${m}" viewBox="0 0 ${W} ${H}" role="img" aria-label="clox pipeline: source, compiler or main.c, chunk, disassembler or VM"><defs>${mk('fah','ah')}${mk('faho','aho')}</defs>`;
+  FE.forEach(([a,b,l],j)=>{const d=fpath(a,b,m);s+=`<path class="e" data-e="${j}" d="${d}"/>`;
+    if(l){const A=fpos(FN[a],m),B=fpos(FN[b],m);const mx=(A.x+B.x+FW)/2,my=(A.y+B.y+FHt)/2;
+      s+=`<text class="elab" x="${FN[a].r===FN[b].r&&m==='v'?mx-14:mx+4}" y="${FN[a].r===FN[b].r&&m==='v'?A.y+FHt/2-5:my-4}">${l}</text>`}});
+  Object.entries(FN).forEach(([id,n])=>{const {x,y}=fpos(n,m);
+    s+=`<g class="nd${n.later?' later':''}" data-n="${id}" tabindex="0" role="link" aria-label="${n.t}: ${esc(n.d)}"><rect class="halo" x="${x}" y="${y}" width="${FW}" height="${FHt}" rx="8"/><rect class="b" x="${x}" y="${y}" width="${FW}" height="${FHt}" rx="8"/><text class="t" x="${x+10}" y="${y+(n.slots?19:22)}">${n.t}</text>`;
+    if(n.slots)['code','lines','pool'].forEach((sl,j)=>{const sx=x+7+j*33.5;s+=`<g class="slot" data-s="${sl}"><rect x="${sx}" y="${y+28}" width="31" height="16" rx="3"/><text x="${sx+15.5}" y="${y+39.5}">${sl}</text></g>`});
+    else s+=`<text class="s" x="${x+10}" y="${y+39}">${esc(n.s)}</text>`;
+    s+='</g>'});
+  return s+'</svg>';
+};
+const FB=$('flowSvg');FB.innerHTML=fsvg('v')+fsvg('h');
+const fopen=id=>{const u=FURL[FN[id].p];if(u&&FN[id].p!==PAGE)location.href=u};
+if(FB.addEventListener){FB.addEventListener('click',e=>{const g=e.target.closest&&e.target.closest('.nd');if(g)fopen(g.dataset.n)});
+  FB.addEventListener('keydown',e=>{const g=e.target.closest&&e.target.closest('.nd');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();fopen(g.dataset.n)}})}
+let fprev=[];
+const factive=f=>{
+  if(f.big)return f.big;
+  const files=(f.c||[]).map(([id])=>SN[id]?SN[id].f:'').join(' ');
+  const on=Object.keys(FN).filter(id=>FN[id].re&&FN[id].re.test(files));
+  if(on.includes('compiler')||on.includes('jlox'))on.push('src');
+  if(on.includes('disasm')&&f.hl==='out')on.push('listing');
+  if(f.res)on.push('result');
+  return on;
+};
+const fslots=(f,on)=>{
+  if(f.slots)return f.slots;
+  const files=(f.c||[]).map(([id])=>SN[id]?SN[id].f:'').join(' '),sl=[];
+  if(/chunk\.c|debug\.c|vm\.c/.test(files))sl.push('code');
+  if(/chunk\.c/.test(files)&&!/value\.c/.test(files))sl.push('lines');
+  if(/value\.[ch]/.test(files)||/pool/.test(f.hl||''))sl.push('pool');
+  return sl;
+};
+const flowUpdate=f=>{
+  const on=factive(f),sl=fslots(f,on);
+  const n=on.filter(id=>FN[id]).map(id=>`<b>${FN[id].t}</b>: ${esc(FN[id].d)}`);
+  $('flowNow').innerHTML=n.length?n.join('<br>'):'Nothing in clox runs at this step.';
+  if(!FB.querySelectorAll){fprev=on;return}
+  FB.querySelectorAll('.nd').forEach(g=>{const id=g.dataset.n;g.classList.toggle('on',on.includes(id));g.classList.toggle('pg',FPG.includes(id))});
+  FB.querySelectorAll('.slot').forEach(g=>g.classList.toggle('on',sl.includes(g.dataset.s)));
+  const was=new Set([...fprev,...on]),fresh=[];
+  FB.querySelectorAll('.e').forEach(p=>{const [a,b]=FE[+p.dataset.e];
+    const act=on.includes(b)&&was.has(a);
+    p.classList.toggle('on',act);p.classList.toggle('pg',FPG.includes(a)&&FPG.includes(b));
+    if(act&&!fprev.includes(b))fresh.push(p)});
+  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)fresh.forEach(p=>{
+    if(!p.getTotalLength||!p.ownerSVGElement)return;
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('r','4.5');c.setAttribute('class','dot');
+    const am=document.createElementNS('http://www.w3.org/2000/svg','animateMotion');
+    am.setAttribute('dur','0.8s');am.setAttribute('fill','freeze');am.setAttribute('begin','indefinite');am.setAttribute('path',p.getAttribute('d'));
+    c.appendChild(am);p.ownerSVGElement.appendChild(c);try{am.beginElement()}catch(e){}
+    setTimeout(()=>c.remove(),850)});
+  fprev=on;
+};
 let F=[],k=0,prev=null,timer=null,full=false;
 const fold=(L,nd)=>{
   const on=L.map(l=>nd.some(x=>l.includes(x))),keep=L.map((_,j)=>full||j===0||j===L.length-1||on[j]||on[j-1]||on[j+1]);
@@ -345,6 +480,7 @@ const render=()=>{
   const f=F[k],p=prev!==null&&prev===k-1?F[k-1]:null;
   [...$('phase').children].forEach((d,j)=>d.classList.toggle('on',f.ph===j));
   stage(f,p);
+  flowUpdate(f);
   $('note').innerHTML=f.note;
   $('chain').textContent=f.chain||'';
   $('snips').innerHTML=(f.c||[]).map(([id,nd])=>{const n=SN[id];
@@ -358,13 +494,14 @@ const go=n=>{k=Math.max(0,Math.min(F.length-1,n));render()};
 const stop=()=>{clearInterval(timer);timer=null};
 const play=()=>{if(timer){stop();render();return}if(k===F.length-1){prev=null;go(0)}
   timer=setInterval(()=>{if(k>=F.length-1){stop();render();return}go(k+1)},1700);render()};
-const load=src=>{
-  try{F=build(src);$('err').textContent='';stop();prev=null;go(0)}
+const load=(src,run)=>{
+  try{F=build(src);$('err').textContent='';stop();prev=null;go(0);if(run)play()}
   catch(e){$('err').textContent=e.message}
 };
 $('presets').innerHTML=PRESETS.map(([l,v],j)=>`<button type="button" data-j="${j}">${esc(l)}</button>`).join('');
-$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const v=PRESETS[+b.dataset.j][1];$('src').value=v;load(v)}});
-$('f').addEventListener('submit',e=>{e.preventDefault();load($('src').value)});
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const v=PRESETS[+b.dataset.j][1];$('src').value=v;load(v,1)}});
+$('run').addEventListener('click',()=>load($('src').value,1));
+$('src').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('src').tagName==='INPUT'){e.preventDefault();load($('src').value,1)}});
 $('step').addEventListener('click',()=>{stop();go(k+1)});
 $('back').addEventListener('click',()=>{stop();prev=null;go(k-1)});
 $('reset').addEventListener('click',()=>{stop();prev=null;go(0)});

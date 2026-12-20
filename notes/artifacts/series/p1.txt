@@ -1,5 +1,6 @@
 @@TITLE
 Tree Walk vs Bytecode
+@@SEARCH Interactive step-through comparing a tree-walk interpreter with bytecode: one arithmetic expression evaluated by walking heap objects, then run as a flat byte array by a stack VM. Animated heap, chunk and call-stack panels with the matching C and Java code beside each step. A Crafting Interpreters chapter 14 study page with a big-picture flowchart sidebar.
 @@H1
 Why clox runs bytecode instead of walking a tree
 @@IDEA one expression run twice, once as jlox's pointer-linked tree on a shared heap, once as clox's flat byte array

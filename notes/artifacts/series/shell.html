@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{TITLE}}</title>
+<meta name="claude:search" content="{{SEARCH}}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -74,6 +75,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .keys h3{font-size:17px;margin:0 0 4px}
 .keys p{margin:0;color:var(--mute)}
 {{CSS}}
+{{FLOWCSS}}
 :is(code,pre,input,textarea,.mono,.chain,.snip,.tok,.row,.byte,.cell,.sl,.st,.bt,.hc,.by,.sc,.pc,.stat,.freed,.presets button,.held b){font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
 @media(prefers-reduced-motion:reduce){.new{animation:none}*{transition:none!important}}
 </style>
@@ -83,14 +85,16 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <nav class="series" aria-label="Chapter 14 pages">{{NAV}}</nav>
 <h1>{{H1}}</h1>
 <p class="lede">{{LEDE}}</p>
-<form class="ctl" id="f">
+<div class="ctl" id="f">
 {{INPUTS}}
-  <button type="submit">Run</button>
-</form>
+  <button type="button" id="run">Run</button>
+</div>
 <div class="presets" id="presets"></div>
 <p class="err" id="err" role="status"></p>
 <div class="phase" id="phase">{{PHASES}}</div>
-<div class="work"><div>
+<div class="work">
+{{FLOWHTML}}
+<div>
 {{STAGE}}
 <p class="note" id="note" aria-live="polite"></p>
 <div class="scrub">
@@ -114,6 +118,7 @@ const fmt=v=>String(+(+v).toPrecision(6));
 const hex=(n,w=2)=>n.toString(16).toUpperCase().padStart(w,'0');
 const REPO='your repo';
 {{JS}}
+{{FLOWJS}}
 let F=[],k=0,prev=null,timer=null,full=false;
 const fold=(L,nd)=>{
   const on=L.map(l=>nd.some(x=>l.includes(x))),keep=L.map((_,j)=>full||j===0||j===L.length-1||on[j]||on[j-1]||on[j+1]);
@@ -129,6 +134,7 @@ const render=()=>{
   const f=F[k],p=prev!==null&&prev===k-1?F[k-1]:null;
   [...$('phase').children].forEach((d,j)=>d.classList.toggle('on',f.ph===j));
   stage(f,p);
+  flowUpdate(f);
   $('note').innerHTML=f.note;
   $('chain').textContent=f.chain||'';
   $('snips').innerHTML=(f.c||[]).map(([id,nd])=>{const n=SN[id];
@@ -142,13 +148,14 @@ const go=n=>{k=Math.max(0,Math.min(F.length-1,n));render()};
 const stop=()=>{clearInterval(timer);timer=null};
 const play=()=>{if(timer){stop();render();return}if(k===F.length-1){prev=null;go(0)}
   timer=setInterval(()=>{if(k>=F.length-1){stop();render();return}go(k+1)},1700);render()};
-const load=src=>{
-  try{F=build(src);$('err').textContent='';stop();prev=null;go(0)}
+const load=(src,run)=>{
+  try{F=build(src);$('err').textContent='';stop();prev=null;go(0);if(run)play()}
   catch(e){$('err').textContent=e.message}
 };
 $('presets').innerHTML=PRESETS.map(([l,v],j)=>`<button type="button" data-j="${j}">${esc(l)}</button>`).join('');
-$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const v=PRESETS[+b.dataset.j][1];$('src').value=v;load(v)}});
-$('f').addEventListener('submit',e=>{e.preventDefault();load($('src').value)});
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const v=PRESETS[+b.dataset.j][1];$('src').value=v;load(v,1)}});
+$('run').addEventListener('click',()=>load($('src').value,1));
+$('src').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('src').tagName==='INPUT'){e.preventDefault();load($('src').value,1)}});
 $('step').addEventListener('click',()=>{stop();go(k+1)});
 $('back').addEventListener('click',()=>{stop();prev=null;go(k-1)});
 $('reset').addEventListener('click',()=>{stop();prev=null;go(0)});

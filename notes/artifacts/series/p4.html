@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Literals to Bytecode</title>
+<meta name="claude:search" content="Interactive step-through of compiling an arithmetic expression into bytecode: literals go into the constant pool, OP_CONSTANT indices and operators into the code, then a stack VM runs it. Tokens, pool, code and stack panels with the matching C code beside each step. A Crafting Interpreters chapter 14 study page on compile time versus run time with a big-picture flowchart sidebar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -95,26 +96,29 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .snip .cap{margin:0;padding:6px 10px;border-top:1px dashed var(--rule);font-size:13px;color:var(--mute)}
 @media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.code{grid-column:1/-1;grid-row:1}}
 @media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr)}.code{grid-row:auto}.col{min-height:0}.held{margin-left:0;width:100%}}
+{{FLOWCSS}}
 :is(code,pre,input,textarea,.mono,.chain,.snip,.tok,.row,.byte,.cell,.sl,.st,.bt,.hc,.by,.sc,.pc,.stat,.freed,.presets button,.held b){font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
 @media(prefers-reduced-motion:reduce){.new{animation:none}*{transition:none!important}}
 </style>
 </head>
 <body>
 <main class="band">
-<nav class="series" aria-label="Chapter 14 pages"><a href="https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea">1. Why bytecode</a><a href="https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj">2. Growing a chunk</a><a href="https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us">3. Disassembler</a><a href="https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs" class="cur" aria-current="page">4. Constants</a></nav>
+<nav class="series" aria-label="Chapter 14 pages">{{NAV}}</nav>
 <h1>How <code>4 + 5;</code> becomes a chunk</h1>
 <p class="lede">The compiler copies each number literal into the chunk's constant pool and emits <code>OP_CONSTANT index</code>. The result is computed only when the VM runs. Step through it or type your own expression.</p>
 
-<form class="ctl" id="f">
+<div class="ctl" id="f">
   <input type="text" id="src" value="4 + 5;" aria-label="Expression" autocomplete="off" spellcheck="false">
-  <button type="submit">Compile</button>
-</form>
+  <button type="button" id="run">Compile</button>
+</div>
 <div class="presets" id="presets"></div>
 <p class="err" id="err" role="status"></p>
 
 <div class="phase"><div id="ph0">Compile time: fill the chunk</div><div id="ph1">Run time: VM executes the chunk</div></div>
 
-<div class="work"><div>
+<div class="work">
+{{FLOWHTML}}
+<div>
 <div class="toks" id="toks"></div>
 
 <div class="stage">
@@ -385,6 +389,7 @@ const build=src=>{
   return {toks,F};
 };
 
+{{FLOWJS}}
 let T=[],F=[],k=0,prev=null,timer=null;
 
 const fold=(L,nd)=>{
@@ -413,6 +418,7 @@ const render=()=>{
     f.stack.length?f.stack.map((v,j)=>`<div class="cell${f.res&&j===f.stack.length-1?' res':''}${p&&p.stack.length<=j||p&&p.stack[j]!==v?' new':''}">${fmt(v)}</div>`).join(''):'<p class="empty">empty</p>';
   ['Pool','Code','Stack'].forEach(n=>$('c'+n).classList.toggle('hl',f.hl===n.toLowerCase()));
   $('note').innerHTML=f.note;
+  flowUpdate(f);
   $('chain').textContent=f.chain||'';
   $('snips').innerHTML=(f.c||[]).map(([id,needles])=>{const n=SN[id];
     return `<div class="snip"><header><span>${esc(n.f)}</span><span class="org${n.o===B?' book':''}">${n.o===B?'book '+n.ch+', not written yet':'your repo'}</span></header><pre>${fold(n.t.split('\n'),needles)}</pre>${n.cap?`<p class="cap">${esc(n.cap)}</p>`:''}</div>`}).join('');
@@ -427,14 +433,15 @@ const stop=()=>{clearInterval(timer);timer=null};
 const play=()=>{if(timer){stop();render();return}if(k===F.length-1)go(0);
   timer=setInterval(()=>{if(k>=F.length-1){stop();render();return}go(k+1)},1700);render()};
 
-const load=src=>{
-  try{const r=build(src);T=r.toks;F=r.F;$('err').textContent='';stop();prev=null;go(0)}
+const load=(src,run)=>{
+  try{const r=build(src);T=r.toks;F=r.F;$('err').textContent='';stop();prev=null;go(0);if(run)play()}
   catch(e){$('err').textContent=e.message}
 };
 
 $('presets').innerHTML=PRESETS.map(s=>`<button type="button" data-s="${esc(s)}">${esc(s)}</button>`).join('');
-$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('src').value=b.dataset.s;load(b.dataset.s)}});
-$('f').addEventListener('submit',e=>{e.preventDefault();load($('src').value)});
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('src').value=b.dataset.s;load(b.dataset.s,1)}});
+$('run').addEventListener('click',()=>load($('src').value,1));
+$('src').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('src').tagName==='INPUT'){e.preventDefault();load($('src').value,1)}});
 $('step').addEventListener('click',()=>{stop();go(k+1)});
 $('back').addEventListener('click',()=>{stop();prev=null;go(k-1)});
 $('reset').addEventListener('click',()=>{stop();prev=null;go(0)});

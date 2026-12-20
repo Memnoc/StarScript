@@ -1,5 +1,6 @@
 @@TITLE
 Growing a Chunk
+@@SEARCH Interactive memory map of a growing dynamic array: append bytes to a clox chunk and watch the struct, heap blocks and realloc copies change as capacity doubles. Shows writeChunk, GROW_ARRAY and reallocate code beside each step. A Crafting Interpreters chapter 14 study page with a big-picture flowchart sidebar.
 @@H1
 How a chunk grows: writeChunk, GROW_ARRAY and reallocate
 @@IDEA a memory map of main's Chunk struct and the heap blocks it points to, redrawn on every append

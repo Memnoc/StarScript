@@ -1,5 +1,6 @@
 @@TITLE
 Disassembling a Chunk
+@@SEARCH Interactive bytecode disassembler walkthrough: edit a hand-built chunk and watch each instruction decoded into the printed listing, offset by offset, with the C printf code beside it. A Crafting Interpreters chapter 14 study page with a big-picture flowchart sidebar.
 @@H1
 How the disassembler turns bytes back into text
 @@IDEA the chunk's raw bytes on one side and a terminal printing the listing on the other, with the offset cursor between them

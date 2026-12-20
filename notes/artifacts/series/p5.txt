@@ -1,0 +1,343 @@
+@@TITLE
+Constants and Operands
+@@SEARCH Interactive walkthrough of hand-compiling a bytecode chunk in C: constants go into a constant pool, opcodes and operand bytes into the code array, then the bytes are read back with and without the instruction format. Coloured byte cells, generated main.c and matching source code beside each step. A Crafting Interpreters chapter 14 study page on constants, operands and instruction formats with a big-picture flowchart sidebar.
+@@H1
+How main.c builds a chunk by hand: constants and operands
+@@IDEA main.c playing compiler: each line it runs drops a value into the pool or a byte into code, then the same bytes are read back with and without the instruction format
+@@PICTURE the generated main.c on the left with a cursor, the code bytes as coloured cells and the constant pool beside them, and a decoder output underneath
+@@LEDE
+There is no compiler yet, so <code>main.c</code> does its job. <code>addConstant</code> puts a value in the pool and returns its index. <code>writeChunk</code> appends the opcode, then the index as an <em>operand</em> byte. <code>writeChunk</code> cannot tell the two apart: every byte is just a <code>uint8_t</code>. Only each opcode's <em>instruction format</em> (how many operand bytes follow it) lets a reader split the bytes back into instructions. Edit the list, one instruction per line, and step through all three parts.
+@@INPUTS
+  <textarea id="src" aria-label="Instructions to hand-compile" spellcheck="false">OP_CONSTANT 1.2 @123
+OP_NEGATE @123
+OP_RETURN @123</textarea>
+@@PHASES
+<div>1. Write: main.c fills the chunk</div><div>2. Read with the format</div><div>3. Read without it</div>
+@@CSS
+.stage{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+#cMain,#cDec{grid-column:1/-1}
+pre.ml{margin:0;font:13.5px/1.6 "JetBrains Mono",monospace;overflow-x:auto}
+pre.ml span{display:block;padding:0 8px;border-left:3px solid transparent;white-space:pre}
+pre.ml span.todo{color:var(--mute);opacity:.55}
+pre.ml span.on{background:color-mix(in srgb,var(--ink) 9%,transparent);border-left-color:var(--ink);font-weight:600}
+.bytes{display:flex;flex-wrap:wrap;gap:6px}
+.by{display:flex;flex-direction:column;align-items:center;width:76px;padding:4px 2px 5px;border:1.5px solid var(--rule);border-radius:6px;font-family:"JetBrains Mono",monospace;transition:background .3s,border-color .3s}
+.by small{font-size:11px;color:var(--mute)}
+.by b{font-size:20px;line-height:1.2}
+.by span{font-size:10.5px;color:var(--mute);text-align:center;line-height:1.2;min-height:1.2em}
+.by.op{border-color:var(--blue)}.by.op b{color:var(--blue)}
+.by.arg{border-color:var(--red)}.by.arg b{color:var(--red)}
+.by.unread{opacity:.45}
+.by.span{background:var(--bluet)}
+.by.peek{background:var(--redt)}
+.by.clash{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 18%,var(--bg))}
+.by.clash b{color:var(--gold)}
+.by.new{animation:pop .45s ease-out}
+.pc{display:flex;gap:10px;align-items:baseline;padding:7px 10px;margin-bottom:6px;border-radius:4px;background:var(--redt);color:var(--red);font:15px "JetBrains Mono",monospace}
+.pc.cur{outline:2px solid var(--red)}
+.pc.miss{background:color-mix(in srgb,var(--gold) 18%,var(--bg));color:var(--gold);outline:2px dashed var(--gold)}
+.pc i{font-style:normal;color:var(--mute);font-size:13px}
+.fmt{width:100%;border-collapse:collapse;font:13px "JetBrains Mono",monospace;margin-top:10px}
+.fmt td,.fmt th{padding:3px 6px;border-bottom:1px solid var(--rule);text-align:left}
+.fmt th{font:600 12.5px Literata,Georgia,serif;color:var(--mute)}
+pre.out{margin:0;padding:12px;border-radius:6px;background:light-dark(#f2e9e1,#26233a);font:14px/1.55 "JetBrains Mono",monospace;overflow-x:auto;min-height:6em}
+pre.out .bad{color:var(--gold);font-weight:600}
+pre.out .last{color:var(--red);font-weight:600}
+@media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}}
+@@STAGE
+<div class="stage">
+  <section class="col" id="cMain"><h2>main.c</h2><p class="sub">your list, written as the C main.c would run</p><pre class="ml" id="ml"></pre></section>
+  <section class="col" id="cCode"><h2>chunk.code</h2><p class="sub">blue: opcode, red: operand. The colours are ours: the chunk stores only numbers.</p><div class="bytes" id="bytes"></div><table class="fmt" id="fmt"></table></section>
+  <section class="col" id="cPool"><h2>chunk.constants</h2><p class="sub">a ValueArray: growable array of Value (double)</p><div id="pool"></div></section>
+  <section class="col" id="cDec"><h2>Reading it back</h2><p class="sub" id="decSub">nothing read yet</p><pre class="out" id="dec"></pre></section>
+</div>
+@@KEYS
+  <div><h3>Values in the pool, indices in the code</h3><p><code>addConstant</code> stores <code>1.2</code> in <code>chunk.constants</code> and returns where it went. Only that one-byte index goes into <code>chunk.code</code>.</p></div>
+  <div><h3><code>writeChunk</code> takes any byte</h3><p>An opcode and an operand are both a <code>uint8_t</code>. <code>OP_CONSTANT</code> is 0 and index 0 is 0 too. Only position decides which is which.</p></div>
+  <div><h3>The format lives in the reader</h3><p>The disassembler and the VM each know that <code>OP_CONSTANT</code> spans 2 bytes. If either skips 1 instead, every byte after it is misread.</p></div>
+@@JS
+const PRESETS=[['main.c test chunk','OP_CONSTANT 1.2 @123\nOP_NEGATE @123\nOP_RETURN @123'],['two constants','OP_CONSTANT 1.2 @1\nOP_CONSTANT 3.4 @1\nOP_NEGATE @2\nOP_RETURN @2'],['index 1 = OP_NEGATE','OP_CONSTANT 7 @1\nOP_CONSTANT 8 @1\nOP_RETURN @2']];
+const SN={
+mainc:{f:'src/main.c',o:REPO,t:`#include "chunk.h"
+#include "debug.h"
+#include "vm.h"
+
+int main(int argc, char *argv[]) {
+  initVM();
+
+  Chunk chunk;
+  initChunk(&chunk);
+
+  /**
+   * Hand-compile instructions in test chunk
+   **/
+  int constant = addConstant(&chunk, 1.2); // adding constant value to the pool
+
+  writeChunk(&chunk, OP_CONSTANT, 123);
+  writeChunk(&chunk, constant, 123);
+  writeChunk(&chunk, OP_NEGATE, 123);
+
+  writeChunk(&chunk, OP_RETURN, 123);
+
+  /**
+   * Disassembler for debugging purposes
+   **/
+  disassembleChunk(&chunk, "test chunk");
+  interpret(&chunk); // VM entry point
+  freeVM();
+  freeChunk(&chunk);
+
+  return 0;
+}`,cap:'Your real main.c. The left panel writes the same calls for whatever list you type.'},
+common:{f:'src/common.h',o:REPO,t:`#ifndef starscript_common_h
+#define starscript_common_h
+
+#include <stdbool.h> // IWYU pragma: export
+#include <stddef.h>  // IWYU pragma: export
+#include <stdint.h>  // IWYU pragma: export
+
+#define DEBUG_TRACE_EXECUTION
+#endif`,cap:'Every file includes this. stdint.h is where uint8_t, the byte type, comes from.'},
+chunkh:{f:'src/chunk.h',o:REPO,t:`#ifndef starscript_chunk_h
+#define starscript_chunk_h
+#include "common.h"
+#include "value.h"
+
+typedef enum {
+  OP_CONSTANT, // know which constant to load
+  OP_NEGATE,
+  OP_RETURN, // return from the current function
+} OpCode;
+
+typedef struct {
+  int count;
+  int capacity;
+  uint8_t *code;
+  int *lines;
+  ValueArray constants; // store constants
+} Chunk;
+
+void initChunk(Chunk *chunk); // a constructor of sort
+void freeChunk(Chunk *chunk);
+void writeChunk(Chunk *chunk, uint8_t byte, int line);
+int addConstant(Chunk *chunk,
+                Value value); // helper to add new constants to chunk
+
+#endif`,cap:'An enum numbers its names from 0: OP_CONSTANT is 0, OP_NEGATE 1, OP_RETURN 2.'},
+valueh:{f:'src/value.h',o:REPO,t:`#ifndef starscript_value_h
+#define starscript_value_h
+
+typedef double Value;
+
+typedef struct {
+  int capacity;  // slots allocated
+  int count;     // slots used
+  Value *values; // pointer to the heap block values
+} ValueArray;    // the pool itself
+
+void initValueArray(ValueArray *array);
+void writeValueArray(ValueArray *array, Value value);
+void freeValueArray(ValueArray *array);
+void printValue(Value value);
+
+#endif`,cap:'Same shape as Chunk: count, capacity, pointer. Only the element type differs.'},
+initChunk:{f:'src/chunk.c',o:REPO,t:`void initChunk(Chunk *chunk) {
+  chunk->count = 0;
+  chunk->capacity = 0;
+  chunk->code = NULL;
+  chunk->lines = NULL;
+  initValueArray(&chunk->constants); // initialize constant list
+}`},
+initVA:{f:'src/value.c',o:REPO,t:`void initValueArray(ValueArray *array) {
+  array->values = NULL;
+  array->capacity = 0;
+  array->count = 0;
+}`},
+addConstant:{f:'src/chunk.c',o:REPO,t:`int addConstant(Chunk *chunk, Value value) {
+  writeValueArray(&chunk->constants, value);
+  return chunk->constants.count - 1;
+}`,cap:'count - 1 is the slot just filled: the index the caller writes into code.'},
+writeVA:{f:'src/value.c',o:REPO,t:`void writeValueArray(ValueArray *array, Value value) {
+  if (array->capacity < array->count + 1) {
+    int oldCapacity = array->capacity;
+    array->capacity = GROW_CAPACITY(oldCapacity);
+    array->values =
+        GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+  }
+
+  array->values[array->count] = value;
+  array->count++;
+}`},
+writeChunk:{f:'src/chunk.c',o:REPO,t:`void writeChunk(Chunk *chunk, uint8_t byte, int line) {
+  if (chunk->capacity < chunk->count + 1) {
+    int oldCapacity = chunk->capacity;
+    chunk->capacity = GROW_CAPACITY(oldCapacity);
+    chunk->code =
+        GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
+    chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
+  }
+  chunk->code[chunk->count] = byte;
+  chunk->lines[chunk->count] = line;
+  chunk->count++;
+}`,cap:'The parameter is just uint8_t byte. Nothing says whether it is an opcode or an operand.'},
+ins:{f:'src/debug.c',o:REPO,t:`int disassembleInstruction(Chunk *chunk, int offset) {
+  printf("%04d ", offset);
+  ...
+  uint8_t instruction = chunk->code[offset];
+  switch (instruction) {
+  case OP_CONSTANT:
+    return constantInstruction("OP_CONSTANT", chunk, offset);
+  case OP_NEGATE:
+    return simpleInstruction("OP_NEGATE", offset);
+  case OP_RETURN:
+    return simpleInstruction("OP_RETURN", offset);
+  default:
+    printf("Unknown opcode %d\\n", instruction);
+    return offset + 1;
+  }
+}`,cap:'Trimmed: the line-number column is left out (page 4 covers it).'},
+cons:{f:'src/debug.c',o:REPO,t:`static int constantInstruction(const char *name, Chunk *chunk, int offset) {
+  uint8_t constant = chunk->code[offset + 1];
+  printf("%-16s %4d '", name, constant);
+  printValue(chunk->constants.values[constant]);
+  printf("'\\n");
+  return offset + 2;
+}`,cap:'return offset + 2 is the instruction format, written in code: opcode plus one operand byte.'},
+simple:{f:'src/debug.c',o:REPO,t:`static int simpleInstruction(const char *name, int offset) {
+  printf("%s\\n", name);
+  return offset + 1;
+}`},
+wrong:{f:'debug.c, what-if edit',o:'not real code',t:`static int constantInstruction(const char *name, Chunk *chunk, int offset) {
+  uint8_t constant = chunk->code[offset + 1];
+  printf("%-16s %4d '", name, constant);
+  printValue(chunk->constants.values[constant]);
+  printf("'\\n");
+  return offset + 1; // forgot the operand byte
+}`,cap:'One character changed from your repo: + 1 instead of + 2.'}
+};
+const OPC={OP_CONSTANT:0,OP_NEGATE:1,OP_RETURN:2},NM=['OP_CONSTANT','OP_NEGATE','OP_RETURN'];
+const GROW=c=>c<8?8:c*2;
+let stage=null;
+const build=src=>{
+  const prog=[];let ln=123;
+  src.split('\n').map(l=>l.trim()).filter(Boolean).forEach((l,j)=>{
+    const m=l.match(/^(\w+)(?:\s+(-?\d+(?:\.\d+)?))?(?:\s*@\s*(\d+))?$/);
+    if(!m)throw new Error(`Line ${j+1}: write it as OP_NAME [value] @line.`);
+    const op=m[1].toUpperCase();if(m[3])ln=+m[3];
+    if(!(op in OPC))throw new Error(`Line ${j+1}: use OP_CONSTANT, OP_NEGATE or OP_RETURN.`);
+    if(op==='OP_CONSTANT'&&m[2]===undefined)throw new Error(`Line ${j+1}: OP_CONSTANT needs a value.`);
+    if(op!=='OP_CONSTANT'&&m[2]!==undefined)throw new Error(`Line ${j+1}: ${op} takes no value.`);
+    prog.push({op,v:m[2]===undefined?null:+m[2],ln});
+  });
+  if(!prog.length)throw new Error('Add at least one instruction.');
+  if(prog.length>16)throw new Error('Keep it to 16 instructions.');
+  // main.c listing
+  const ml=['#include "chunk.h"','','Chunk chunk;','initChunk(&chunk);',''];let nc=0;
+  prog.forEach(p=>{p.at=ml.length;
+    if(p.op==='OP_CONSTANT'){nc++;p.name=nc===1?'constant':'constant'+nc;
+      ml.push(`int ${p.name} = addConstant(&chunk, ${fmt(p.v)});`,`writeChunk(&chunk, OP_CONSTANT, ${p.ln});`,`writeChunk(&chunk, ${p.name}, ${p.ln});`)}
+    else ml.push(`writeChunk(&chunk, ${p.op}, ${p.ln});`)});
+  const mlDis=ml.length+1;ml.push('','disassembleChunk(&chunk, "test chunk");');
+  const code=[],kinds=[],pool=[],lab=[],clash=[];let ccap=0,pcap=0;
+  const F=[];let ph=0,mi=0,nb=-1,np=-1,cur=-1,span=0,peek=-1,miss=-1,dec=[],decSub='nothing read yet',showFmt=false;
+  const snap=(note,c,chain,hl,big,slots)=>F.push({ph,mi,code:[...code],kinds:[...kinds],pool:[...pool],lab:[...lab],clash:[...clash],nb,np,cur,span,peek,miss,dec:[...dec],decSub,showFmt,note,c,chain,hl,big,slots});
+  snap(`<code>main.c</code> includes <code>chunk.h</code>. That pulls in <code>common.h</code> (whose <code>stdint.h</code> defines <code>uint8_t</code>, the byte type) and <code>value.h</code> (which defines <code>Value</code> as <code>double</code>). Every byte the chunk will hold is a <code>uint8_t</code>.`,
+    [['mainc',['#include "chunk.h"']],['chunkh',['#include "common.h"','#include "value.h"','uint8_t *code']],['common',['<stdint.h>']]],'main.c → chunk.h → common.h, value.h','main',['hand'],[]);
+  mi=3;
+  snap(`<code>Chunk chunk;</code> reserves the struct in <code>main</code>. <code>initChunk</code> sets <code>count</code> and <code>capacity</code> to 0 and both pointers to <code>NULL</code>. The pool, <code>chunk.constants</code>, is a <code>ValueArray</code> living inside the chunk, and <code>initValueArray</code> empties it the same way.`,
+    [['mainc',['initChunk(&chunk)']],['chunkh',['typedef struct','ValueArray constants']],['valueh',['typedef double Value','} ValueArray']],['initChunk',['count = 0','initValueArray']],['initVA',['values = NULL']]],'main() → initChunk() → initValueArray()','code',['hand','chunk'],['code','lines','pool']);
+  const wbyte=(b,k,p,note,nd,label)=>{
+    const grew=code.length===ccap;if(grew)ccap=GROW(ccap);
+    code.push(b);kinds.push(k);lab.push(label);nb=code.length-1;np=-1;
+    snap(note+(grew?` <code>count</code> had reached <code>capacity</code>, so <code>GROW_ARRAY</code> first grew <code>code</code> and <code>lines</code> to ${ccap} slots.`:''),
+      [['mainc',[nd]],['writeChunk',grew?['GROW_ARRAY(uint8_t','code[chunk->count] = byte','count++']:['code[chunk->count] = byte','lines[chunk->count] = line','count++']]].concat(k==='op'?[['chunkh',[p.op+',']]]:[]),
+      `main() → writeChunk(&chunk, ${k==='op'?p.op:p.name}, ${p.ln})`,'code',grew?['hand','chunk','memory']:['hand','chunk'],['code','lines']);
+  };
+  prog.forEach(p=>{
+    if(p.op==='OP_CONSTANT'){
+      mi=p.at;const grew=pool.length===pcap;if(grew)pcap=GROW(pcap);
+      pool.push(p.v);np=pool.length-1;nb=-1;const ix=np;
+      snap(`<code>addConstant(&amp;chunk, ${fmt(p.v)})</code>: <code>writeValueArray</code> appends <code>${fmt(p.v)}</code> to the pool at index ${np}${grew?` (the pool was full, so it first grew to ${pcap} slots)`:''}. <code>addConstant</code> returns <code>count - 1</code> = ${np}, stored in <code>${p.name}</code>. The value never goes into <code>code</code>.`,
+        [['mainc',['addConstant(&chunk']],['addConstant',['writeValueArray','count - 1']],['writeVA',grew?['GROW_ARRAY(Value','values[array->count] = value','count++']:['values[array->count] = value','count++']]],`main() → addConstant() → writeValueArray()`,'pool',grew?['hand','chunk','memory']:['hand','chunk'],['pool']);
+      mi=p.at+1;
+      wbyte(0,'op',p,`<code>writeChunk(&amp;chunk, OP_CONSTANT, ${p.ln})</code>. <code>OP_CONSTANT</code> is the first name in the enum, so it is the number <b>0</b>. Byte ${code.length} of <code>code</code> becomes 0.`,'writeChunk(&chunk, OP_CONSTANT','OP_CONSTANT');
+      mi=p.at+2;
+      wbyte(ix,'arg',p,`<code>writeChunk(&amp;chunk, ${p.name}, ${p.ln})</code> writes the index, ${ix}, with the same function. To <code>writeChunk</code> this is just another byte${ix===0?', and here it is 0, exactly like the opcode before it':ix<3?`, and ${ix} is also <code>${NM[ix]}</code>'s number`:''}. Only its position, right after <code>OP_CONSTANT</code>, makes it an operand.`,'writeChunk(&chunk, constant','index');
+    }else{
+      mi=p.at;
+      wbyte(OPC[p.op],'op',p,`<code>writeChunk(&amp;chunk, ${p.op}, ${p.ln})</code>. <code>${p.op}</code> is number ${OPC[p.op]} in the enum. It takes no operand: ${p.op==='OP_NEGATE'?'it works on whatever value is on top of the VM stack':'there is nothing to specify'}, so this instruction is 1 byte.`,'writeChunk(&chunk, '+p.op,p.op);
+    }
+  });
+  mi=-1;nb=-1;np=-1;showFmt=true;
+  snap(`The chunk is built: ${code.length} bytes in <code>code</code>, ${pool.length} value${pool.length===1?'':'s'} in the pool. The bytes carry no labels. To split them back into instructions, a reader must know each opcode's <em>format</em>, shown under the bytes.`,
+    [['chunkh',['OP_CONSTANT,','OP_NEGATE,','OP_RETURN,']]],'chunk complete','code',['chunk'],['code','pool']);
+  // phase 2: correct reading
+  ph=1;showFmt=false;mi=mlDis;dec=[];decSub='disassembler, with the real format';
+  const lab2=lab.map(()=>null);
+  const rd=(wrongFmt)=>{
+    const L=lab.map(()=>null);clash.length=0;
+    for(let o=0,steps=0;o<code.length&&steps<40;steps++){
+      const b=code[o];cur=o;miss=-1;peek=-1;
+      const isArg=kinds[o]==='arg';
+      if(wrongFmt&&isArg)clash[o]=1;
+      if(b===0){
+        const has=o+1<code.length,ix=has?code[o+1]:null,ok=has&&ix<pool.length;
+        span=wrongFmt?1:2;peek=wrongFmt&&has?o+1:-1;L[o]='OP_CONSTANT';if(!wrongFmt&&has)L[o+1]='index';
+        lab.splice(0,lab.length,...L.map(x=>x||'?'));
+        dec.push({t:`${String(o).padStart(4,'0')} OP_CONSTANT ${has?String(ix).padStart(4,' ')+" '"+(ok?fmt(pool[ix]):'???')+"'":'(no operand byte)'}`,bad:wrongFmt&&(isArg||!ok)});
+        if(!ok&&has)miss=ix;
+        const note=wrongFmt
+          ?(isArg?`Offset ${o} holds <b>${b}</b>. It was written as an <em>index</em>, but the reader is standing on it, so it reads it as an opcode: <code>OP_CONSTANT</code>. `:`Offset ${o}: <code>OP_CONSTANT</code>. `)
+            +(has?`It reads the next byte, ${ix}, as the index${ok?` and prints <code>${fmt(pool[ix])}</code>`:`. The pool has no slot ${ix}: C would read whatever memory lies past the array, and the C standard gives that no defined result`}. Then it returns <code>${o} + 1</code>, so the operand byte gets read again as an opcode.`:'The chunk ends before its operand: C would read past the end of <code>code</code>.')
+          :`Offset ${o}: byte 0 is <code>OP_CONSTANT</code>. Its format says one operand byte follows, so <code>constantInstruction</code> reads <code>code[${o+1}]</code> = ${ix}, prints <code>constants.values[${ix}]</code> = <code>${fmt(pool[ix])}</code>, and returns <code>${o} + 2</code>.`;
+        snap(note,wrongFmt?[['ins',['case OP_CONSTANT']],['wrong',['uint8_t constant','printValue(','return offset + 1;']]]:[['ins',['uint8_t instruction','case OP_CONSTANT']],['cons',['uint8_t constant','printValue(','return offset + 2']]],
+          `disassembleInstruction(chunk, ${o}) → constantInstruction()`,ok?'pool':'code',['chunk','disasm'],ok?['code','pool']:['code']);
+        o+=span;
+      }else if(b===1||b===2){
+        span=1;L[o]=NM[b];lab.splice(0,lab.length,...L.map(x=>x||'?'));
+        dec.push({t:`${String(o).padStart(4,'0')} ${NM[b]}`,bad:wrongFmt&&isArg});
+        snap((wrongFmt&&isArg?`Offset ${o} holds <b>${b}</b>, written as an <em>index</em>. Read as an opcode it is <code>${NM[b]}</code>, an instruction nobody wrote. `:`Offset ${o}: byte ${b} is <code>${NM[b]}</code>. `)+`No operand, so <code>simpleInstruction</code> returns <code>${o} + 1</code>.`,
+          [['ins',['case '+NM[b],'simpleInstruction("'+NM[b]]],['simple',['return offset + 1']]],`disassembleInstruction(chunk, ${o}) → simpleInstruction()`,'code',['chunk','disasm'],['code']);
+        o+=1;
+      }else{
+        span=1;L[o]='unknown';lab.splice(0,lab.length,...L.map(x=>x||'?'));
+        dec.push({t:`${String(o).padStart(4,'0')} Unknown opcode ${b}`,bad:true});
+        snap(`Offset ${o} holds <b>${b}</b>${isArg?', written as an index':''}. No opcode has that number, so the <code>default</code> branch prints <code>Unknown opcode ${b}</code> and moves on 1 byte.`,
+          [['ins',['default:','Unknown opcode','return offset + 1;']]],`disassembleInstruction(chunk, ${o}) → default`,'code',['chunk','disasm'],['code']);
+        o+=1;
+      }
+    }
+    cur=-1;span=0;peek=-1;miss=-1;
+  };
+  rd(false);
+  snap(`Offset reached <code>count</code> = ${code.length}. Every byte was read exactly once, as what it was written as: ${prog.length} instruction${prog.length===1?'':'s'} back out of ${code.length} bytes.`,
+    [['cons',['return offset + 2']],['simple',['return offset + 1']]],'disassembleChunk() returns','out',['chunk','disasm','listing'],['code']);
+  // phase 3: wrong reading
+  if(prog.some(p=>p.op==='OP_CONSTANT')){
+    ph=2;dec=[];decSub='same bytes, OP_CONSTANT wrongly treated as 1 byte';lab.splice(0,lab.length,...lab.map(()=>'?'));
+    snap(`Now the same bytes, read by a disassembler with one mistake: its <code>constantInstruction</code> returns <code>offset + 1</code>, forgetting the operand byte. Nothing else changes.`,
+      [['wrong',['return offset + 1;']],['cons',['return offset + 2']]],'what if: constantInstruction() returns offset + 1','code',['disasm'],['code']);
+    rd(true);
+    const bad=dec.filter(d=>d.bad).length;
+    snap(`Done. One wrong number in the format produced ${dec.length} instructions instead of ${prog.length}, ${bad} of them invented from operand bytes. The VM reads the same bytes the same way, so it would run garbage too. That is why every new opcode in clox comes with a fixed, agreed format.`,
+      [['cons',['return offset + 2']],['wrong',['return offset + 1;']]],'what if: result','out',['disasm','listing'],['code']);
+  }
+  stage=(f,p)=>{
+    ['cMain','cCode','cPool','cDec'].forEach(id=>$(id).classList.remove('hl'));
+    const h={main:'cMain',code:'cCode',pool:'cPool',out:'cDec'}[f.hl];if(h)$(h).classList.add('hl');
+    $('ml').innerHTML=ml.map((l,j)=>`<span class="${j===f.mi?'on':f.ph===0&&f.mi>=0&&j>f.mi?'todo':''}">${esc(l)||' '}</span>`).join('');
+    $('bytes').innerHTML=f.code.length?f.code.map((b,j)=>{
+      const rd=f.ph>0,cls=[rd?(f.lab[j]==='?'?'unread':''):f.kinds[j]];
+      if(rd&&f.lab[j]!=='?')cls.push(f.lab[j]==='index'?'arg':'op');
+      if(j>=f.cur&&j<f.cur+f.span&&f.cur>=0)cls.push('span');
+      if(j===f.peek)cls.push('peek');
+      if(rd&&f.clash[j])cls.push('clash');
+      if(j===f.nb&&p&&p.code.length<f.code.length)cls.push('new');
+      return `<div class="by ${cls.join(' ')}"><small>[${j}]</small><b>${b}</b><span>${esc(rd?f.lab[j]==='?'?'':f.lab[j].replace('OP_',''):f.lab[j].replace('OP_',''))}</span></div>`}).join(''):'<p class="empty">empty: count = 0, code = NULL</p>';
+    $('fmt').innerHTML=f.showFmt||f.ph>0?'<thead><tr><th>opcode</th><th>byte</th><th>operands</th><th>size</th></tr></thead><tbody><tr><td>OP_CONSTANT</td><td>0</td><td>1: pool index</td><td>2</td></tr><tr><td>OP_NEGATE</td><td>1</td><td>none</td><td>1</td></tr><tr><td>OP_RETURN</td><td>2</td><td>none</td><td>1</td></tr></tbody>':'';
+    $('pool').innerHTML=(f.pool.length?f.pool.map((v,j)=>`<div class="pc${j===f.np||(f.ph>0&&f.cur>=0&&f.code[f.cur]===0&&f.code[f.cur+1]===j)?' cur':''}"><i>[${j}]</i>${fmt(v)}</div>`).join(''):'<p class="empty">empty: count = 0, values = NULL</p>')+(f.miss>=0?`<div class="pc miss"><i>[${f.miss}]</i>no such slot</div>`:'');
+    $('decSub').textContent=f.decSub;
+    $('dec').innerHTML=f.dec.length?f.dec.map((d,j)=>`<span class="${d.bad?'bad':j===f.dec.length-1&&f.cur>=0?'last':''}">${esc(d.t)}</span>`).join('\n'):'';
+  };
+  return F;
+};

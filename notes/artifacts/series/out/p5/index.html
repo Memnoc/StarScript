@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Constants and Operands</title>
+<meta name="claude:search" content="Interactive walkthrough of hand-compiling a bytecode chunk in C: constants go into a constant pool, opcodes and operand bytes into the code array, then the bytes are read back with and without the instruction format. Coloured byte cells, generated main.c and matching source code beside each step. A Crafting Interpreters chapter 14 study page on constants, operands and instruction formats with a big-picture flowchart sidebar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, precise and calm
+   IDEA main.c playing compiler: each line it runs drops a value into the pool or a byte into code, then the same bytes are read back with and without the instruction format
+   PICTURE the generated main.c on the left with a cursor, the code bytes as coloured cells and the constant pool beside them, and a decoder output underneath
+   COLOUR Rose Pine: Dawn by day, Main by night; love for data, pine/foam for code, iris for focus
+   TYPE Literata for prose and titles, JetBrains Mono for bytes and code
+   LAYOUT title and input on top, live stage left with narration and controls, C code panel right; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#faf4ed,#191724);--ink:light-dark(#575279,#e0def4);--mute:light-dark(#797593,#908caa);--rule:light-dark(#dfdad9,#403d52);--panel:light-dark(#fffaf3,#1f1d2e);--red:light-dark(#b4637a,#eb6f92);--blue:light-dark(#286983,#9ccfd8);--gold:light-dark(#ea9d34,#f6c177);--iris:light-dark(#907aa9,#c4a7e7);--redt:color-mix(in srgb,var(--red) 14%,var(--bg));--bluet:color-mix(in srgb,var(--blue) 14%,var(--bg))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{max-width:1760px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.series{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin:0 0 14px;color:var(--mute)}
+.series a{color:var(--mute);text-decoration:none;border-bottom:1px solid transparent}
+.series a:hover{border-color:var(--mute)}
+.series a.cur{color:var(--ink);font-weight:600}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0 0 20px;max-width:72ch;color:var(--mute)}
+code,input,textarea,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=text],input[type=number],textarea{font-size:16px;padding:10px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink)}
+input[type=text]{width:min(300px,100%)}
+input[type=number]{width:7em}
+textarea{width:min(520px,100%);min-height:7.5em;font-size:15px;line-height:1.5}
+button{font:600 15px/1 Literata,Georgia,serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--iris);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.presets button{font:400 14px "JetBrains Mono",monospace;min-height:36px;padding:0 10px;color:var(--mute)}
+.err{color:var(--red);min-height:1.4em;margin:6px 0 0}
+.phase{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:4px;margin:14px 0 12px}
+.phase div{padding:8px 12px;border-radius:4px;background:var(--panel);color:var(--mute);font-weight:600;transition:background .3s,color .3s}
+.phase div.on{background:var(--ink);color:var(--bg)}
+.work{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@media(min-width:1100px){.work{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.srcp{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}}
+.col{border:1px solid var(--rule);border-radius:8px;padding:14px;transition:box-shadow .3s}
+.col.hl{box-shadow:0 0 0 2px var(--ink)}
+.col h2{font-size:17px;margin:0;font-weight:600}
+.col .sub{font-size:13px;color:var(--mute);margin:0 0 10px}
+.empty{color:var(--mute);font-size:14px;font-style:italic}
+.new{animation:pop .45s ease-out}
+@keyframes pop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+.note{font-size:clamp(17px,2vw,20px);line-height:1.45;margin:18px 0 8px;min-height:3em;max-width:80ch}
+.note code,.lede code,.keys code{font-size:.9em;background:var(--panel);padding:1px 5px;border-radius:3px}
+.scrub{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scrub input{flex:1;accent-color:var(--ink);min-width:160px;height:44px}
+.scrub .count{font-size:14px;color:var(--mute);white-space:nowrap}
+.srcp{border:1px solid var(--rule);border-radius:8px;padding:14px;background:var(--panel)}
+.srcp .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.srcp h2{font-size:17px;margin:0 0 2px;font-weight:600}
+.srcp label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
+.chain{font:13px/1.5 "JetBrains Mono",monospace;color:var(--mute);margin:0 0 10px;overflow-wrap:anywhere}
+#snips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:10px;align-items:start}
+.snip{border:1px solid var(--rule);border-radius:6px;background:var(--bg);overflow:hidden}
+.snip header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:6px 10px;border-bottom:1px solid var(--rule);font:13px "JetBrains Mono",monospace}
+.snip .org{font:12px Literata,Georgia,serif;padding:1px 7px;border-radius:10px;background:var(--bluet);color:var(--blue);white-space:nowrap}
+.snip .org.book{background:var(--redt);color:var(--red)}
+.snip pre{margin:0;padding:6px 0;font:12.5px/1.5 "JetBrains Mono",monospace;overflow-x:auto}
+.snip pre span{display:block;padding:0 10px;white-space:pre;border-left:3px solid transparent}
+.snip pre span.fold{color:var(--mute);font-style:italic}
+.snip pre span.on{background:color-mix(in srgb,var(--ink) 9%,transparent);border-left-color:var(--ink);font-weight:600}
+.snip .cap{margin:0;padding:6px 10px;border-top:1px dashed var(--rule);font-size:13px;color:var(--mute)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px;border-top:1px solid var(--rule)}
+.keys h3{font-size:17px;margin:0 0 4px}
+.keys p{margin:0;color:var(--mute)}
+.stage{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+#cMain,#cDec{grid-column:1/-1}
+pre.ml{margin:0;font:13.5px/1.6 "JetBrains Mono",monospace;overflow-x:auto}
+pre.ml span{display:block;padding:0 8px;border-left:3px solid transparent;white-space:pre}
+pre.ml span.todo{color:var(--mute);opacity:.55}
+pre.ml span.on{background:color-mix(in srgb,var(--ink) 9%,transparent);border-left-color:var(--ink);font-weight:600}
+.bytes{display:flex;flex-wrap:wrap;gap:6px}
+.by{display:flex;flex-direction:column;align-items:center;width:76px;padding:4px 2px 5px;border:1.5px solid var(--rule);border-radius:6px;font-family:"JetBrains Mono",monospace;transition:background .3s,border-color .3s}
+.by small{font-size:11px;color:var(--mute)}
+.by b{font-size:20px;line-height:1.2}
+.by span{font-size:10.5px;color:var(--mute);text-align:center;line-height:1.2;min-height:1.2em}
+.by.op{border-color:var(--blue)}.by.op b{color:var(--blue)}
+.by.arg{border-color:var(--red)}.by.arg b{color:var(--red)}
+.by.unread{opacity:.45}
+.by.span{background:var(--bluet)}
+.by.peek{background:var(--redt)}
+.by.clash{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 18%,var(--bg))}
+.by.clash b{color:var(--gold)}
+.by.new{animation:pop .45s ease-out}
+.pc{display:flex;gap:10px;align-items:baseline;padding:7px 10px;margin-bottom:6px;border-radius:4px;background:var(--redt);color:var(--red);font:15px "JetBrains Mono",monospace}
+.pc.cur{outline:2px solid var(--red)}
+.pc.miss{background:color-mix(in srgb,var(--gold) 18%,var(--bg));color:var(--gold);outline:2px dashed var(--gold)}
+.pc i{font-style:normal;color:var(--mute);font-size:13px}
+.fmt{width:100%;border-collapse:collapse;font:13px "JetBrains Mono",monospace;margin-top:10px}
+.fmt td,.fmt th{padding:3px 6px;border-bottom:1px solid var(--rule);text-align:left}
+.fmt th{font:600 12.5px Literata,Georgia,serif;color:var(--mute)}
+pre.out{margin:0;padding:12px;border-radius:6px;background:light-dark(#f2e9e1,#26233a);font:14px/1.55 "JetBrains Mono",monospace;overflow-x:auto;min-height:6em}
+pre.out .bad{color:var(--gold);font-weight:600}
+pre.out .last{color:var(--red);font-weight:600}
+@media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}}
+/* Big-picture flowchart: vertical sidebar on wide screens, horizontal strip otherwise */
+.flow{grid-column:1/-1;border:1px solid var(--rule);border-radius:8px;padding:12px 14px;background:var(--panel)}
+.flow h2{font-size:17px;margin:0 0 2px;font-weight:600}
+.flow .fsub{font-size:13px;color:var(--mute);margin:0 0 8px}
+.flow svg{display:block;width:100%;height:auto;overflow:visible}
+.flow .fv{display:none;max-width:260px;margin:0 auto}
+.flow .fh{max-width:760px}
+.flow .fnow{font-size:14px;line-height:1.45;margin:8px 0 6px;min-height:3em}
+.flow .fnow b{color:var(--iris)}
+.flow .fleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute);margin:0}
+.flow .fleg i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1.5px solid var(--rule)}
+.flow .fleg i.l1{background:color-mix(in srgb,var(--iris) 22%,var(--bg));border-color:var(--iris)}
+.flow .fleg i.l2{border-color:var(--ink)}
+.flow .fleg i.l3{border-style:dashed}
+@media(min-width:1400px){
+  .work{grid-template-columns:250px minmax(0,1fr) minmax(0,1.1fr)}
+  .flow{grid-column:auto;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+  .flow .fv{display:block}.flow .fh{display:none}
+}
+.nd{cursor:pointer}
+.nd rect.b{fill:var(--bg);stroke:var(--rule);stroke-width:1.3;transition:fill .3s,stroke .3s}
+.nd rect.halo{fill:none;stroke:var(--iris);stroke-width:2;opacity:0}
+.nd text{font-variant-ligatures:none}
+.nd .t{font:600 12.5px Literata,Georgia,serif;fill:var(--ink)}
+.nd .s{font:10px "JetBrains Mono",monospace;fill:var(--mute)}
+.nd.later rect.b{stroke-dasharray:4 3}
+.nd.later .t{fill:var(--mute)}
+.nd.pg rect.b{stroke:var(--ink)}
+.nd.on rect.b{fill:color-mix(in srgb,var(--iris) 20%,var(--bg));stroke:var(--iris);stroke-width:2}
+.nd.on rect.halo{animation:halo 1.6s ease-out infinite}
+.nd:hover rect.b{stroke:var(--iris)}
+.nd:focus-visible{outline:none}.nd:focus-visible rect.b{stroke:var(--iris);stroke-width:2.5}
+.slot rect{fill:var(--panel);stroke:var(--rule);stroke-width:1;transition:fill .3s}
+.slot text{font:9.5px "JetBrains Mono",monospace;fill:var(--mute);text-anchor:middle}
+.slot.on rect{fill:var(--iris);stroke:var(--iris)}
+.slot.on text{fill:var(--bg);font-weight:600}
+.e{fill:none;stroke:var(--rule);stroke-width:1.4}
+.e.pg{stroke:var(--mute);stroke-dasharray:5 5;animation:march 1.4s linear infinite}
+.e.on{stroke:var(--iris);stroke-width:2.3;stroke-dasharray:6 5;animation:march .55s linear infinite}
+.fv .e{marker-end:url(#fah-v)}.fv .e.on{marker-end:url(#faho-v)}
+.fh .e{marker-end:url(#fah-h)}.fh .e.on{marker-end:url(#faho-h)}
+.ah{fill:var(--mute)}.aho{fill:var(--iris)}
+.dot{fill:var(--iris)}
+.elab{font:9.5px "JetBrains Mono",monospace;fill:var(--mute)}
+@keyframes march{to{stroke-dashoffset:-22}}
+@keyframes halo{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}
+.nd rect.halo{transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:reduce){.e.pg,.e.on,.nd.on rect.halo{animation:none}.dot{display:none}}
+:is(code,pre,input,textarea,.mono,.chain,.snip,.tok,.row,.byte,.cell,.sl,.st,.bt,.hc,.by,.sc,.pc,.stat,.freed,.presets button,.held b){font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
+@media(prefers-reduced-motion:reduce){.new{animation:none}*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="band">
+<nav class="series" aria-label="Chapter 14 pages"><a href="https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea">1. Why bytecode</a><a href="https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj">2. Growing a chunk</a><a href="https://claude.ai/artifact/GzYwsq17QHmEPXYmkmFfw6" class="cur" aria-current="page">3. Constants & operands</a><a href="https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us">4. Disassembler</a><a href="https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs">5. Compile vs run time</a></nav>
+<h1>How main.c builds a chunk by hand: constants and operands</h1>
+<p class="lede">There is no compiler yet, so <code>main.c</code> does its job. <code>addConstant</code> puts a value in the pool and returns its index. <code>writeChunk</code> appends the opcode, then the index as an <em>operand</em> byte. <code>writeChunk</code> cannot tell the two apart: every byte is just a <code>uint8_t</code>. Only each opcode's <em>instruction format</em> (how many operand bytes follow it) lets a reader split the bytes back into instructions. Edit the list, one instruction per line, and step through all three parts.</p>
+<div class="ctl" id="f">
+  <textarea id="src" aria-label="Instructions to hand-compile" spellcheck="false">OP_CONSTANT 1.2 @123
+OP_NEGATE @123
+OP_RETURN @123</textarea>
+  <button type="button" id="run">Run</button>
+</div>
+<div class="presets" id="presets"></div>
+<p class="err" id="err" role="status"></p>
+<div class="phase" id="phase"><div>1. Write: main.c fills the chunk</div><div>2. Read with the format</div><div>3. Read without it</div></div>
+<div class="work">
+<aside class="flow" id="flow" aria-label="Big picture of chapter 14"><h2>Big picture</h2><p class="fsub">where this step sits in clox</p><div id="flowSvg"></div><p class="fnow" id="flowNow" aria-live="polite"></p><p class="fleg"><span><i class="l1"></i>running now</span><span><i class="l2"></i>this page</span><span><i class="l3"></i>later chapter</span><span>click a box to open its page</span></p></aside>
+<div>
+<div class="stage">
+  <section class="col" id="cMain"><h2>main.c</h2><p class="sub">your list, written as the C main.c would run</p><pre class="ml" id="ml"></pre></section>
+  <section class="col" id="cCode"><h2>chunk.code</h2><p class="sub">blue: opcode, red: operand. The colours are ours: the chunk stores only numbers.</p><div class="bytes" id="bytes"></div><table class="fmt" id="fmt"></table></section>
+  <section class="col" id="cPool"><h2>chunk.constants</h2><p class="sub">a ValueArray: growable array of Value (double)</p><div id="pool"></div></section>
+  <section class="col" id="cDec"><h2>Reading it back</h2><p class="sub" id="decSub">nothing read yet</p><pre class="out" id="dec"></pre></section>
+</div>
+<p class="note" id="note" aria-live="polite"></p>
+<div class="scrub">
+<button type="button" id="back">Back</button>
+<button type="button" id="play" class="pri">Play</button>
+<button type="button" id="step">Step</button>
+<button type="button" id="reset">Reset</button>
+<input type="range" id="scr" min="0" max="0" value="0" aria-label="Step"><span class="count" id="count"></span></div>
+</div>
+<aside class="srcp" aria-live="polite"><div class="hd"><h2>The code doing this step</h2><label><input type="checkbox" id="full"> Full functions</label></div><p class="chain" id="chain"></p><div id="snips"></div></aside>
+</div>
+</main>
+<section class="band keys">
+  <div><h3>Values in the pool, indices in the code</h3><p><code>addConstant</code> stores <code>1.2</code> in <code>chunk.constants</code> and returns where it went. Only that one-byte index goes into <code>chunk.code</code>.</p></div>
+  <div><h3><code>writeChunk</code> takes any byte</h3><p>An opcode and an operand are both a <code>uint8_t</code>. <code>OP_CONSTANT</code> is 0 and index 0 is 0 too. Only position decides which is which.</p></div>
+  <div><h3>The format lives in the reader</h3><p>The disassembler and the VM each know that <code>OP_CONSTANT</code> spans 2 bytes. If either skips 1 instead, every byte after it is misread.</p></div>
+</section>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=v=>String(+(+v).toPrecision(6));
+const hex=(n,w=2)=>n.toString(16).toUpperCase().padStart(w,'0');
+const REPO='your repo';
+const PRESETS=[['main.c test chunk','OP_CONSTANT 1.2 @123\nOP_NEGATE @123\nOP_RETURN @123'],['two constants','OP_CONSTANT 1.2 @1\nOP_CONSTANT 3.4 @1\nOP_NEGATE @2\nOP_RETURN @2'],['index 1 = OP_NEGATE','OP_CONSTANT 7 @1\nOP_CONSTANT 8 @1\nOP_RETURN @2']];
+const SN={
+mainc:{f:'src/main.c',o:REPO,t:`#include "chunk.h"
+#include "debug.h"
+#include "vm.h"
+
+int main(int argc, char *argv[]) {
+  initVM();
+
+  Chunk chunk;
+  initChunk(&chunk);
+
+  /**
+   * Hand-compile instructions in test chunk
+   **/
+  int constant = addConstant(&chunk, 1.2); // adding constant value to the pool
+
+  writeChunk(&chunk, OP_CONSTANT, 123);
+  writeChunk(&chunk, constant, 123);
+  writeChunk(&chunk, OP_NEGATE, 123);
+
+  writeChunk(&chunk, OP_RETURN, 123);
+
+  /**
+   * Disassembler for debugging purposes
+   **/
+  disassembleChunk(&chunk, "test chunk");
+  interpret(&chunk); // VM entry point
+  freeVM();
+  freeChunk(&chunk);
+
+  return 0;
+}`,cap:'Your real main.c. The left panel writes the same calls for whatever list you type.'},
+common:{f:'src/common.h',o:REPO,t:`#ifndef starscript_common_h
+#define starscript_common_h
+
+#include <stdbool.h> // IWYU pragma: export
+#include <stddef.h>  // IWYU pragma: export
+#include <stdint.h>  // IWYU pragma: export
+
+#define DEBUG_TRACE_EXECUTION
+#endif`,cap:'Every file includes this. stdint.h is where uint8_t, the byte type, comes from.'},
+chunkh:{f:'src/chunk.h',o:REPO,t:`#ifndef starscript_chunk_h
+#define starscript_chunk_h
+#include "common.h"
+#include "value.h"
+
+typedef enum {
+  OP_CONSTANT, // know which constant to load
+  OP_NEGATE,
+  OP_RETURN, // return from the current function
+} OpCode;
+
+typedef struct {
+  int count;
+  int capacity;
+  uint8_t *code;
+  int *lines;
+  ValueArray constants; // store constants
+} Chunk;
+
+void initChunk(Chunk *chunk); // a constructor of sort
+void freeChunk(Chunk *chunk);
+void writeChunk(Chunk *chunk, uint8_t byte, int line);
+int addConstant(Chunk *chunk,
+                Value value); // helper to add new constants to chunk
+
+#endif`,cap:'An enum numbers its names from 0: OP_CONSTANT is 0, OP_NEGATE 1, OP_RETURN 2.'},
+valueh:{f:'src/value.h',o:REPO,t:`#ifndef starscript_value_h
+#define starscript_value_h
+
+typedef double Value;
+
+typedef struct {
+  int capacity;  // slots allocated
+  int count;     // slots used
+  Value *values; // pointer to the heap block values
+} ValueArray;    // the pool itself
+
+void initValueArray(ValueArray *array);
+void writeValueArray(ValueArray *array, Value value);
+void freeValueArray(ValueArray *array);
+void printValue(Value value);
+
+#endif`,cap:'Same shape as Chunk: count, capacity, pointer. Only the element type differs.'},
+initChunk:{f:'src/chunk.c',o:REPO,t:`void initChunk(Chunk *chunk) {
+  chunk->count = 0;
+  chunk->capacity = 0;
+  chunk->code = NULL;
+  chunk->lines = NULL;
+  initValueArray(&chunk->constants); // initialize constant list
+}`},
+initVA:{f:'src/value.c',o:REPO,t:`void initValueArray(ValueArray *array) {
+  array->values = NULL;
+  array->capacity = 0;
+  array->count = 0;
+}`},
+addConstant:{f:'src/chunk.c',o:REPO,t:`int addConstant(Chunk *chunk, Value value) {
+  writeValueArray(&chunk->constants, value);
+  return chunk->constants.count - 1;
+}`,cap:'count - 1 is the slot just filled: the index the caller writes into code.'},
+writeVA:{f:'src/value.c',o:REPO,t:`void writeValueArray(ValueArray *array, Value value) {
+  if (array->capacity < array->count + 1) {
+    int oldCapacity = array->capacity;
+    array->capacity = GROW_CAPACITY(oldCapacity);
+    array->values =
+        GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+  }
+
+  array->values[array->count] = value;
+  array->count++;
+}`},
+writeChunk:{f:'src/chunk.c',o:REPO,t:`void writeChunk(Chunk *chunk, uint8_t byte, int line) {
+  if (chunk->capacity < chunk->count + 1) {
+    int oldCapacity = chunk->capacity;
+    chunk->capacity = GROW_CAPACITY(oldCapacity);
+    chunk->code =
+        GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
+    chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
+  }
+  chunk->code[chunk->count] = byte;
+  chunk->lines[chunk->count] = line;
+  chunk->count++;
+}`,cap:'The parameter is just uint8_t byte. Nothing says whether it is an opcode or an operand.'},
+ins:{f:'src/debug.c',o:REPO,t:`int disassembleInstruction(Chunk *chunk, int offset) {
+  printf("%04d ", offset);
+  ...
+  uint8_t instruction = chunk->code[offset];
+  switch (instruction) {
+  case OP_CONSTANT:
+    return constantInstruction("OP_CONSTANT", chunk, offset);
+  case OP_NEGATE:
+    return simpleInstruction("OP_NEGATE", offset);
+  case OP_RETURN:
+    return simpleInstruction("OP_RETURN", offset);
+  default:
+    printf("Unknown opcode %d\\n", instruction);
+    return offset + 1;
+  }
+}`,cap:'Trimmed: the line-number column is left out (page 4 covers it).'},
+cons:{f:'src/debug.c',o:REPO,t:`static int constantInstruction(const char *name, Chunk *chunk, int offset) {
+  uint8_t constant = chunk->code[offset + 1];
+  printf("%-16s %4d '", name, constant);
+  printValue(chunk->constants.values[constant]);
+  printf("'\\n");
+  return offset + 2;
+}`,cap:'return offset + 2 is the instruction format, written in code: opcode plus one operand byte.'},
+simple:{f:'src/debug.c',o:REPO,t:`static int simpleInstruction(const char *name, int offset) {
+  printf("%s\\n", name);
+  return offset + 1;
+}`},
+wrong:{f:'debug.c, what-if edit',o:'not real code',t:`static int constantInstruction(const char *name, Chunk *chunk, int offset) {
+  uint8_t constant = chunk->code[offset + 1];
+  printf("%-16s %4d '", name, constant);
+  printValue(chunk->constants.values[constant]);
+  printf("'\\n");
+  return offset + 1; // forgot the operand byte
+}`,cap:'One character changed from your repo: + 1 instead of + 2.'}
+};
+const OPC={OP_CONSTANT:0,OP_NEGATE:1,OP_RETURN:2},NM=['OP_CONSTANT','OP_NEGATE','OP_RETURN'];
+const GROW=c=>c<8?8:c*2;
+let stage=null;
+const build=src=>{
+  const prog=[];let ln=123;
+  src.split('\n').map(l=>l.trim()).filter(Boolean).forEach((l,j)=>{
+    const m=l.match(/^(\w+)(?:\s+(-?\d+(?:\.\d+)?))?(?:\s*@\s*(\d+))?$/);
+    if(!m)throw new Error(`Line ${j+1}: write it as OP_NAME [value] @line.`);
+    const op=m[1].toUpperCase();if(m[3])ln=+m[3];
+    if(!(op in OPC))throw new Error(`Line ${j+1}: use OP_CONSTANT, OP_NEGATE or OP_RETURN.`);
+    if(op==='OP_CONSTANT'&&m[2]===undefined)throw new Error(`Line ${j+1}: OP_CONSTANT needs a value.`);
+    if(op!=='OP_CONSTANT'&&m[2]!==undefined)throw new Error(`Line ${j+1}: ${op} takes no value.`);
+    prog.push({op,v:m[2]===undefined?null:+m[2],ln});
+  });
+  if(!prog.length)throw new Error('Add at least one instruction.');
+  if(prog.length>16)throw new Error('Keep it to 16 instructions.');
+  // main.c listing
+  const ml=['#include "chunk.h"','','Chunk chunk;','initChunk(&chunk);',''];let nc=0;
+  prog.forEach(p=>{p.at=ml.length;
+    if(p.op==='OP_CONSTANT'){nc++;p.name=nc===1?'constant':'constant'+nc;
+      ml.push(`int ${p.name} = addConstant(&chunk, ${fmt(p.v)});`,`writeChunk(&chunk, OP_CONSTANT, ${p.ln});`,`writeChunk(&chunk, ${p.name}, ${p.ln});`)}
+    else ml.push(`writeChunk(&chunk, ${p.op}, ${p.ln});`)});
+  const mlDis=ml.length+1;ml.push('','disassembleChunk(&chunk, "test chunk");');
+  const code=[],kinds=[],pool=[],lab=[],clash=[];let ccap=0,pcap=0;
+  const F=[];let ph=0,mi=0,nb=-1,np=-1,cur=-1,span=0,peek=-1,miss=-1,dec=[],decSub='nothing read yet',showFmt=false;
+  const snap=(note,c,chain,hl,big,slots)=>F.push({ph,mi,code:[...code],kinds:[...kinds],pool:[...pool],lab:[...lab],clash:[...clash],nb,np,cur,span,peek,miss,dec:[...dec],decSub,showFmt,note,c,chain,hl,big,slots});
+  snap(`<code>main.c</code> includes <code>chunk.h</code>. That pulls in <code>common.h</code> (whose <code>stdint.h</code> defines <code>uint8_t</code>, the byte type) and <code>value.h</code> (which defines <code>Value</code> as <code>double</code>). Every byte the chunk will hold is a <code>uint8_t</code>.`,
+    [['mainc',['#include "chunk.h"']],['chunkh',['#include "common.h"','#include "value.h"','uint8_t *code']],['common',['<stdint.h>']]],'main.c → chunk.h → common.h, value.h','main',['hand'],[]);
+  mi=3;
+  snap(`<code>Chunk chunk;</code> reserves the struct in <code>main</code>. <code>initChunk</code> sets <code>count</code> and <code>capacity</code> to 0 and both pointers to <code>NULL</code>. The pool, <code>chunk.constants</code>, is a <code>ValueArray</code> living inside the chunk, and <code>initValueArray</code> empties it the same way.`,
+    [['mainc',['initChunk(&chunk)']],['chunkh',['typedef struct','ValueArray constants']],['valueh',['typedef double Value','} ValueArray']],['initChunk',['count = 0','initValueArray']],['initVA',['values = NULL']]],'main() → initChunk() → initValueArray()','code',['hand','chunk'],['code','lines','pool']);
+  const wbyte=(b,k,p,note,nd,label)=>{
+    const grew=code.length===ccap;if(grew)ccap=GROW(ccap);
+    code.push(b);kinds.push(k);lab.push(label);nb=code.length-1;np=-1;
+    snap(note+(grew?` <code>count</code> had reached <code>capacity</code>, so <code>GROW_ARRAY</code> first grew <code>code</code> and <code>lines</code> to ${ccap} slots.`:''),
+      [['mainc',[nd]],['writeChunk',grew?['GROW_ARRAY(uint8_t','code[chunk->count] = byte','count++']:['code[chunk->count] = byte','lines[chunk->count] = line','count++']]].concat(k==='op'?[['chunkh',[p.op+',']]]:[]),
+      `main() → writeChunk(&chunk, ${k==='op'?p.op:p.name}, ${p.ln})`,'code',grew?['hand','chunk','memory']:['hand','chunk'],['code','lines']);
+  };
+  prog.forEach(p=>{
+    if(p.op==='OP_CONSTANT'){
+      mi=p.at;const grew=pool.length===pcap;if(grew)pcap=GROW(pcap);
+      pool.push(p.v);np=pool.length-1;nb=-1;const ix=np;
+      snap(`<code>addConstant(&amp;chunk, ${fmt(p.v)})</code>: <code>writeValueArray</code> appends <code>${fmt(p.v)}</code> to the pool at index ${np}${grew?` (the pool was full, so it first grew to ${pcap} slots)`:''}. <code>addConstant</code> returns <code>count - 1</code> = ${np}, stored in <code>${p.name}</code>. The value never goes into <code>code</code>.`,
+        [['mainc',['addConstant(&chunk']],['addConstant',['writeValueArray','count - 1']],['writeVA',grew?['GROW_ARRAY(Value','values[array->count] = value','count++']:['values[array->count] = value','count++']]],`main() → addConstant() → writeValueArray()`,'pool',grew?['hand','chunk','memory']:['hand','chunk'],['pool']);
+      mi=p.at+1;
+      wbyte(0,'op',p,`<code>writeChunk(&amp;chunk, OP_CONSTANT, ${p.ln})</code>. <code>OP_CONSTANT</code> is the first name in the enum, so it is the number <b>0</b>. Byte ${code.length} of <code>code</code> becomes 0.`,'writeChunk(&chunk, OP_CONSTANT','OP_CONSTANT');
+      mi=p.at+2;
+      wbyte(ix,'arg',p,`<code>writeChunk(&amp;chunk, ${p.name}, ${p.ln})</code> writes the index, ${ix}, with the same function. To <code>writeChunk</code> this is just another byte${ix===0?', and here it is 0, exactly like the opcode before it':ix<3?`, and ${ix} is also <code>${NM[ix]}</code>'s number`:''}. Only its position, right after <code>OP_CONSTANT</code>, makes it an operand.`,'writeChunk(&chunk, constant','index');
+    }else{
+      mi=p.at;
+      wbyte(OPC[p.op],'op',p,`<code>writeChunk(&amp;chunk, ${p.op}, ${p.ln})</code>. <code>${p.op}</code> is number ${OPC[p.op]} in the enum. It takes no operand: ${p.op==='OP_NEGATE'?'it works on whatever value is on top of the VM stack':'there is nothing to specify'}, so this instruction is 1 byte.`,'writeChunk(&chunk, '+p.op,p.op);
+    }
+  });
+  mi=-1;nb=-1;np=-1;showFmt=true;
+  snap(`The chunk is built: ${code.length} bytes in <code>code</code>, ${pool.length} value${pool.length===1?'':'s'} in the pool. The bytes carry no labels. To split them back into instructions, a reader must know each opcode's <em>format</em>, shown under the bytes.`,
+    [['chunkh',['OP_CONSTANT,','OP_NEGATE,','OP_RETURN,']]],'chunk complete','code',['chunk'],['code','pool']);
+  // phase 2: correct reading
+  ph=1;showFmt=false;mi=mlDis;dec=[];decSub='disassembler, with the real format';
+  const lab2=lab.map(()=>null);
+  const rd=(wrongFmt)=>{
+    const L=lab.map(()=>null);clash.length=0;
+    for(let o=0,steps=0;o<code.length&&steps<40;steps++){
+      const b=code[o];cur=o;miss=-1;peek=-1;
+      const isArg=kinds[o]==='arg';
+      if(wrongFmt&&isArg)clash[o]=1;
+      if(b===0){
+        const has=o+1<code.length,ix=has?code[o+1]:null,ok=has&&ix<pool.length;
+        span=wrongFmt?1:2;peek=wrongFmt&&has?o+1:-1;L[o]='OP_CONSTANT';if(!wrongFmt&&has)L[o+1]='index';
+        lab.splice(0,lab.length,...L.map(x=>x||'?'));
+        dec.push({t:`${String(o).padStart(4,'0')} OP_CONSTANT ${has?String(ix).padStart(4,' ')+" '"+(ok?fmt(pool[ix]):'???')+"'":'(no operand byte)'}`,bad:wrongFmt&&(isArg||!ok)});
+        if(!ok&&has)miss=ix;
+        const note=wrongFmt
+          ?(isArg?`Offset ${o} holds <b>${b}</b>. It was written as an <em>index</em>, but the reader is standing on it, so it reads it as an opcode: <code>OP_CONSTANT</code>. `:`Offset ${o}: <code>OP_CONSTANT</code>. `)
+            +(has?`It reads the next byte, ${ix}, as the index${ok?` and prints <code>${fmt(pool[ix])}</code>`:`. The pool has no slot ${ix}: C would read whatever memory lies past the array, and the C standard gives that no defined result`}. Then it returns <code>${o} + 1</code>, so the operand byte gets read again as an opcode.`:'The chunk ends before its operand: C would read past the end of <code>code</code>.')
+          :`Offset ${o}: byte 0 is <code>OP_CONSTANT</code>. Its format says one operand byte follows, so <code>constantInstruction</code> reads <code>code[${o+1}]</code> = ${ix}, prints <code>constants.values[${ix}]</code> = <code>${fmt(pool[ix])}</code>, and returns <code>${o} + 2</code>.`;
+        snap(note,wrongFmt?[['ins',['case OP_CONSTANT']],['wrong',['uint8_t constant','printValue(','return offset + 1;']]]:[['ins',['uint8_t instruction','case OP_CONSTANT']],['cons',['uint8_t constant','printValue(','return offset + 2']]],
+          `disassembleInstruction(chunk, ${o}) → constantInstruction()`,ok?'pool':'code',['chunk','disasm'],ok?['code','pool']:['code']);
+        o+=span;
+      }else if(b===1||b===2){
+        span=1;L[o]=NM[b];lab.splice(0,lab.length,...L.map(x=>x||'?'));
+        dec.push({t:`${String(o).padStart(4,'0')} ${NM[b]}`,bad:wrongFmt&&isArg});
+        snap((wrongFmt&&isArg?`Offset ${o} holds <b>${b}</b>, written as an <em>index</em>. Read as an opcode it is <code>${NM[b]}</code>, an instruction nobody wrote. `:`Offset ${o}: byte ${b} is <code>${NM[b]}</code>. `)+`No operand, so <code>simpleInstruction</code> returns <code>${o} + 1</code>.`,
+          [['ins',['case '+NM[b],'simpleInstruction("'+NM[b]]],['simple',['return offset + 1']]],`disassembleInstruction(chunk, ${o}) → simpleInstruction()`,'code',['chunk','disasm'],['code']);
+        o+=1;
+      }else{
+        span=1;L[o]='unknown';lab.splice(0,lab.length,...L.map(x=>x||'?'));
+        dec.push({t:`${String(o).padStart(4,'0')} Unknown opcode ${b}`,bad:true});
+        snap(`Offset ${o} holds <b>${b}</b>${isArg?', written as an index':''}. No opcode has that number, so the <code>default</code> branch prints <code>Unknown opcode ${b}</code> and moves on 1 byte.`,
+          [['ins',['default:','Unknown opcode','return offset + 1;']]],`disassembleInstruction(chunk, ${o}) → default`,'code',['chunk','disasm'],['code']);
+        o+=1;
+      }
+    }
+    cur=-1;span=0;peek=-1;miss=-1;
+  };
+  rd(false);
+  snap(`Offset reached <code>count</code> = ${code.length}. Every byte was read exactly once, as what it was written as: ${prog.length} instruction${prog.length===1?'':'s'} back out of ${code.length} bytes.`,
+    [['cons',['return offset + 2']],['simple',['return offset + 1']]],'disassembleChunk() returns','out',['chunk','disasm','listing'],['code']);
+  // phase 3: wrong reading
+  if(prog.some(p=>p.op==='OP_CONSTANT')){
+    ph=2;dec=[];decSub='same bytes, OP_CONSTANT wrongly treated as 1 byte';lab.splice(0,lab.length,...lab.map(()=>'?'));
+    snap(`Now the same bytes, read by a disassembler with one mistake: its <code>constantInstruction</code> returns <code>offset + 1</code>, forgetting the operand byte. Nothing else changes.`,
+      [['wrong',['return offset + 1;']],['cons',['return offset + 2']]],'what if: constantInstruction() returns offset + 1','code',['disasm'],['code']);
+    rd(true);
+    const bad=dec.filter(d=>d.bad).length;
+    snap(`Done. One wrong number in the format produced ${dec.length} instructions instead of ${prog.length}, ${bad} of them invented from operand bytes. The VM reads the same bytes the same way, so it would run garbage too. That is why every new opcode in clox comes with a fixed, agreed format.`,
+      [['cons',['return offset + 2']],['wrong',['return offset + 1;']]],'what if: result','out',['disasm','listing'],['code']);
+  }
+  stage=(f,p)=>{
+    ['cMain','cCode','cPool','cDec'].forEach(id=>$(id).classList.remove('hl'));
+    const h={main:'cMain',code:'cCode',pool:'cPool',out:'cDec'}[f.hl];if(h)$(h).classList.add('hl');
+    $('ml').innerHTML=ml.map((l,j)=>`<span class="${j===f.mi?'on':f.ph===0&&f.mi>=0&&j>f.mi?'todo':''}">${esc(l)||' '}</span>`).join('');
+    $('bytes').innerHTML=f.code.length?f.code.map((b,j)=>{
+      const rd=f.ph>0,cls=[rd?(f.lab[j]==='?'?'unread':''):f.kinds[j]];
+      if(rd&&f.lab[j]!=='?')cls.push(f.lab[j]==='index'?'arg':'op');
+      if(j>=f.cur&&j<f.cur+f.span&&f.cur>=0)cls.push('span');
+      if(j===f.peek)cls.push('peek');
+      if(rd&&f.clash[j])cls.push('clash');
+      if(j===f.nb&&p&&p.code.length<f.code.length)cls.push('new');
+      return `<div class="by ${cls.join(' ')}"><small>[${j}]</small><b>${b}</b><span>${esc(rd?f.lab[j]==='?'?'':f.lab[j].replace('OP_',''):f.lab[j].replace('OP_',''))}</span></div>`}).join(''):'<p class="empty">empty: count = 0, code = NULL</p>';
+    $('fmt').innerHTML=f.showFmt||f.ph>0?'<thead><tr><th>opcode</th><th>byte</th><th>operands</th><th>size</th></tr></thead><tbody><tr><td>OP_CONSTANT</td><td>0</td><td>1: pool index</td><td>2</td></tr><tr><td>OP_NEGATE</td><td>1</td><td>none</td><td>1</td></tr><tr><td>OP_RETURN</td><td>2</td><td>none</td><td>1</td></tr></tbody>':'';
+    $('pool').innerHTML=(f.pool.length?f.pool.map((v,j)=>`<div class="pc${j===f.np||(f.ph>0&&f.cur>=0&&f.code[f.cur]===0&&f.code[f.cur+1]===j)?' cur':''}"><i>[${j}]</i>${fmt(v)}</div>`).join(''):'<p class="empty">empty: count = 0, values = NULL</p>')+(f.miss>=0?`<div class="pc miss"><i>[${f.miss}]</i>no such slot</div>`:'');
+    $('decSub').textContent=f.decSub;
+    $('dec').innerHTML=f.dec.length?f.dec.map((d,j)=>`<span class="${d.bad?'bad':j===f.dec.length-1&&f.cur>=0?'last':''}">${esc(d.t)}</span>`).join('\n'):'';
+  };
+  return F;
+};
+const PAGE='p5',FURL={"p1": "https://claude.ai/artifact/NPtAGFYReCnQ62GRLjy3Ea", "p2": "https://claude.ai/artifact/Jhrysd4bg1tEQnycG3bzWj", "p3": "https://claude.ai/artifact/KaVv8h2dkrtexikHesg8Us", "p4": "https://claude.ai/artifact/Dc4ZWbjzvGtqu52qF7HHQs", "p5": "https://claude.ai/artifact/GzYwsq17QHmEPXYmkmFfw6"};
+const FN={
+  src:{r:0,c:0,t:'Source',s:'-1.2;',d:'Your program as text. Nothing has run yet.',p:'p1'},
+  jlox:{r:0,c:1,t:'jlox',s:'tree-walk (old)',d:'jlox, chapters 4 to 13: parse into a tree of objects, then walk it. clox replaces this.',p:'p1',re:/\.java/},
+  compiler:{r:1,c:0,t:'Compiler',s:'ch 16-17',later:1,d:'Reads source, writes the chunk. Not written yet, so main.c does its job by hand.',p:'p4',re:/compiler\.c/},
+  hand:{r:1,c:1,t:'main.c',s:'you, by hand',d:'Stands in for the compiler today: addConstant() then writeChunk() for each byte.',p:'p5',re:/main\.c|common\.h/},
+  chunk:{r:2,c:0,t:'Chunk',slots:1,d:'The bytecode: code[] bytes, lines[] (one per byte), and the constants pool (a ValueArray).',p:'p2',re:/chunk\.[ch]|value\.[ch]/},
+  memory:{r:2,c:1,t:'memory.c',s:'grow · free',d:'GROW_ARRAY and FREE_ARRAY both call reallocate(), which grows, moves or frees every array.',p:'p2',re:/memory\.[ch]/},
+  disasm:{r:3,c:0,t:'debug.c',s:'disassembler',d:'Reads code[] back as text. Each opcode\'s format says how many bytes it spans.',p:'p3',re:/debug\.c/},
+  vm:{r:3,c:1,t:'vm.c',s:'runs the bytes',d:'Reads one opcode at a time, pushes and pops values on its stack (chapter 15).',p:'p4',re:/vm\.c/},
+  listing:{r:4,c:0,t:'Listing',s:'0000 OP_CONST…',d:'What disassembleChunk prints: offset, line, opcode name, operand.',p:'p3'},
+  result:{r:4,c:1,t:'Result',s:'-1.2',d:'A value that exists only at run time, on the VM stack. It is never stored in the chunk.',p:'p4'}
+};
+const FE=[['src','jlox'],['src','compiler'],['src','hand'],['compiler','chunk'],['hand','chunk'],['chunk','memory'],['chunk','disasm'],['chunk','vm'],['disasm','listing'],['vm','result']];
+const FPG={p1:['src','jlox','chunk','vm','result'],p2:['hand','chunk','memory'],p5:['src','hand','chunk','memory'],p3:['chunk','disasm','listing'],p4:['src','compiler','chunk','vm','result']}[PAGE]||[];
+const FW=110,FHt=52,FP=8,FG={v:{a:124,b:86},h:{a:128,b:68}};
+const fpos=(n,m)=>m==='v'?{x:FP+n.c*FG.v.a,y:FP+n.r*FG.v.b}:{x:FP+n.r*FG.h.a,y:FP+n.c*FG.h.b};
+const fpath=(a,b,m)=>{
+  const A=fpos(FN[a],m),B=fpos(FN[b],m),main=FN[b].r!==FN[a].r;
+  let x1,y1,x2,y2;
+  if(m==='v'){if(main){x1=A.x+FW/2;y1=A.y+FHt;x2=B.x+FW/2;y2=B.y-3}else{x1=A.x+FW;y1=A.y+FHt/2;x2=B.x-3;y2=B.y+FHt/2}}
+  else{if(main){x1=A.x+FW;y1=A.y+FHt/2;x2=B.x-3;y2=B.y+FHt/2}else{x1=A.x+FW/2;y1=A.y+FHt;x2=B.x+FW/2;y2=B.y-3}}
+  const vert=(m==='v')===main;
+  const k=vert?(y2-y1)/2:(x2-x1)/2;
+  return vert?`M${x1} ${y1} C${x1} ${y1+k} ${x2} ${y2-k} ${x2} ${y2}`:`M${x1} ${y1} C${x1+k} ${y1} ${x2-k} ${y2} ${x2} ${y2}`;
+};
+const fsvg=m=>{
+  const rows=5,cols=2;
+  const W=m==='v'?FP*2+(cols-1)*FG.v.a+FW:FP*2+(rows-1)*FG.h.a+FW,H=m==='v'?FP*2+(rows-1)*FG.v.b+FHt:FP*2+(cols-1)*FG.h.b+FHt;
+  const mk=(id,cl)=>`<marker id="${id}-${m}" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="${cl}" d="M0 0 L8 4 L0 8 z"/></marker>`;
+  let s=`<svg class="f${m}" viewBox="0 0 ${W} ${H}" role="img" aria-label="clox pipeline: source, compiler or main.c, chunk, disassembler or VM"><defs>${mk('fah','ah')}${mk('faho','aho')}</defs>`;
+  FE.forEach(([a,b,l],j)=>{const d=fpath(a,b,m);s+=`<path class="e" data-e="${j}" d="${d}"/>`;
+    if(l){const A=fpos(FN[a],m),B=fpos(FN[b],m);const mx=(A.x+B.x+FW)/2,my=(A.y+B.y+FHt)/2;
+      s+=`<text class="elab" x="${FN[a].r===FN[b].r&&m==='v'?mx-14:mx+4}" y="${FN[a].r===FN[b].r&&m==='v'?A.y+FHt/2-5:my-4}">${l}</text>`}});
+  Object.entries(FN).forEach(([id,n])=>{const {x,y}=fpos(n,m);
+    s+=`<g class="nd${n.later?' later':''}" data-n="${id}" tabindex="0" role="link" aria-label="${n.t}: ${esc(n.d)}"><rect class="halo" x="${x}" y="${y}" width="${FW}" height="${FHt}" rx="8"/><rect class="b" x="${x}" y="${y}" width="${FW}" height="${FHt}" rx="8"/><text class="t" x="${x+10}" y="${y+(n.slots?19:22)}">${n.t}</text>`;
+    if(n.slots)['code','lines','pool'].forEach((sl,j)=>{const sx=x+7+j*33.5;s+=`<g class="slot" data-s="${sl}"><rect x="${sx}" y="${y+28}" width="31" height="16" rx="3"/><text x="${sx+15.5}" y="${y+39.5}">${sl}</text></g>`});
+    else s+=`<text class="s" x="${x+10}" y="${y+39}">${esc(n.s)}</text>`;
+    s+='</g>'});
+  return s+'</svg>';
+};
+const FB=$('flowSvg');FB.innerHTML=fsvg('v')+fsvg('h');
+const fopen=id=>{const u=FURL[FN[id].p];if(u&&FN[id].p!==PAGE)location.href=u};
+if(FB.addEventListener){FB.addEventListener('click',e=>{const g=e.target.closest&&e.target.closest('.nd');if(g)fopen(g.dataset.n)});
+  FB.addEventListener('keydown',e=>{const g=e.target.closest&&e.target.closest('.nd');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();fopen(g.dataset.n)}})}
+let fprev=[];
+const factive=f=>{
+  if(f.big)return f.big;
+  const files=(f.c||[]).map(([id])=>SN[id]?SN[id].f:'').join(' ');
+  const on=Object.keys(FN).filter(id=>FN[id].re&&FN[id].re.test(files));
+  if(on.includes('compiler')||on.includes('jlox'))on.push('src');
+  if(on.includes('disasm')&&f.hl==='out')on.push('listing');
+  if(f.res)on.push('result');
+  return on;
+};
+const fslots=(f,on)=>{
+  if(f.slots)return f.slots;
+  const files=(f.c||[]).map(([id])=>SN[id]?SN[id].f:'').join(' '),sl=[];
+  if(/chunk\.c|debug\.c|vm\.c/.test(files))sl.push('code');
+  if(/chunk\.c/.test(files)&&!/value\.c/.test(files))sl.push('lines');
+  if(/value\.[ch]/.test(files)||/pool/.test(f.hl||''))sl.push('pool');
+  return sl;
+};
+const flowUpdate=f=>{
+  const on=factive(f),sl=fslots(f,on);
+  const n=on.filter(id=>FN[id]).map(id=>`<b>${FN[id].t}</b>: ${esc(FN[id].d)}`);
+  $('flowNow').innerHTML=n.length?n.join('<br>'):'Nothing in clox runs at this step.';
+  if(!FB.querySelectorAll){fprev=on;return}
+  FB.querySelectorAll('.nd').forEach(g=>{const id=g.dataset.n;g.classList.toggle('on',on.includes(id));g.classList.toggle('pg',FPG.includes(id))});
+  FB.querySelectorAll('.slot').forEach(g=>g.classList.toggle('on',sl.includes(g.dataset.s)));
+  const was=new Set([...fprev,...on]),fresh=[];
+  FB.querySelectorAll('.e').forEach(p=>{const [a,b]=FE[+p.dataset.e];
+    const act=on.includes(b)&&was.has(a);
+    p.classList.toggle('on',act);p.classList.toggle('pg',FPG.includes(a)&&FPG.includes(b));
+    if(act&&!fprev.includes(b))fresh.push(p)});
+  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)fresh.forEach(p=>{
+    if(!p.getTotalLength||!p.ownerSVGElement)return;
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('r','4.5');c.setAttribute('class','dot');
+    const am=document.createElementNS('http://www.w3.org/2000/svg','animateMotion');
+    am.setAttribute('dur','0.8s');am.setAttribute('fill','freeze');am.setAttribute('begin','indefinite');am.setAttribute('path',p.getAttribute('d'));
+    c.appendChild(am);p.ownerSVGElement.appendChild(c);try{am.beginElement()}catch(e){}
+    setTimeout(()=>c.remove(),850)});
+  fprev=on;
+};
+let F=[],k=0,prev=null,timer=null,full=false;
+const fold=(L,nd)=>{
+  const on=L.map(l=>nd.some(x=>l.includes(x))),keep=L.map((_,j)=>full||j===0||j===L.length-1||on[j]||on[j-1]||on[j+1]);
+  let out='',j=0;
+  while(j<L.length){
+    if(keep[j]){out+=`<span${on[j]?' class="on"':''}>${esc(L[j])||' '}</span>`;j++;continue}
+    let e=j;while(e<L.length&&!keep[e])e++;
+    out+=e-j===1?`<span>${esc(L[j])||' '}</span>`:`<span class="fold">  ⋯ ${e-j} lines</span>`;j=e;
+  }
+  return out;
+};
+const render=()=>{
+  const f=F[k],p=prev!==null&&prev===k-1?F[k-1]:null;
+  [...$('phase').children].forEach((d,j)=>d.classList.toggle('on',f.ph===j));
+  stage(f,p);
+  flowUpdate(f);
+  $('note').innerHTML=f.note;
+  $('chain').textContent=f.chain||'';
+  $('snips').innerHTML=(f.c||[]).map(([id,nd])=>{const n=SN[id];
+    return `<div class="snip"><header><span>${esc(n.f)}</span><span class="org${n.o===REPO?'':' book'}">${esc(n.o)}</span></header><pre>${fold(n.t.split('\n'),nd)}</pre>${n.cap?`<p class="cap">${esc(n.cap)}</p>`:''}</div>`}).join('');
+  $('scr').max=F.length-1;$('scr').value=k;
+  $('count').textContent=`Step ${k+1} of ${F.length}`;
+  $('play').textContent=timer?'Pause':(k===F.length-1?'Replay':'Play');
+  prev=k;
+};
+const go=n=>{k=Math.max(0,Math.min(F.length-1,n));render()};
+const stop=()=>{clearInterval(timer);timer=null};
+const play=()=>{if(timer){stop();render();return}if(k===F.length-1){prev=null;go(0)}
+  timer=setInterval(()=>{if(k>=F.length-1){stop();render();return}go(k+1)},1700);render()};
+const load=(src,run)=>{
+  try{F=build(src);$('err').textContent='';stop();prev=null;go(0);if(run)play()}
+  catch(e){$('err').textContent=e.message}
+};
+$('presets').innerHTML=PRESETS.map(([l,v],j)=>`<button type="button" data-j="${j}">${esc(l)}</button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const v=PRESETS[+b.dataset.j][1];$('src').value=v;load(v,1)}});
+$('run').addEventListener('click',()=>load($('src').value,1));
+$('src').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('src').tagName==='INPUT'){e.preventDefault();load($('src').value,1)}});
+$('step').addEventListener('click',()=>{stop();go(k+1)});
+$('back').addEventListener('click',()=>{stop();prev=null;go(k-1)});
+$('reset').addEventListener('click',()=>{stop();prev=null;go(0)});
+$('play').addEventListener('click',play);
+$('full').addEventListener('change',e=>{full=e.target.checked;prev=null;render()});
+$('scr').addEventListener('input',e=>{stop();prev=null;go(+e.target.value)});
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+  if(e.key==='ArrowRight'){stop();go(k+1)}else if(e.key==='ArrowLeft'){stop();prev=null;go(k-1)}});
+load($('src').value);
+}
+</script>
+</body>
+</html>
