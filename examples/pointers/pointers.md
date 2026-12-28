@@ -98,3 +98,11 @@ For these variables:
 - `i` has type `int`, so we say `&i` is a "pointer to `int`"
 - `a` has type `double[5]`, so we say "is a pointer to an array of five doubles"
 - `a[3]` has type `double`, so we say `&a[3]` is a "pointer to `double`"
+
+
+### Pointers to Unions
+You can create pointers to a union type.
+
+#### Union types 
+A union is a custom data type used for storing several variables in the 
+same memory space.
